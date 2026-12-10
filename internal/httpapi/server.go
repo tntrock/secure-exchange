@@ -17,6 +17,7 @@ import (
 	"github.com/tntrock/secure-exchange/internal/auth"
 	"github.com/tntrock/secure-exchange/internal/blob"
 	"github.com/tntrock/secure-exchange/internal/config"
+	"github.com/tntrock/secure-exchange/internal/forms"
 	"github.com/tntrock/secure-exchange/internal/intake"
 	"github.com/tntrock/secure-exchange/internal/rules"
 	"github.com/tntrock/secure-exchange/internal/share"
@@ -37,6 +38,7 @@ type Deps struct {
 	Store          blob.Store
 	Shares         *share.Service
 	Requests       *intake.Service
+	Forms          *forms.Service
 	Vendors        *vendor.Service
 	Accounts       *account.Service
 	Rules          *rules.Service
@@ -56,6 +58,7 @@ type server struct {
 	dummyHash    string   // verified against when the email is unknown, to equalise timing
 	accountLimit *limiter // per email (login) / per user (totp)
 	codeLimit    *limiter // recipient code requests per (share token, email)
+	submitLimit  *limiter // form submissions per (client, form token)
 	adminViews   struct {
 		sync.Mutex
 		at map[string]time.Time // (session hash, file) -> end of its audit window
@@ -68,7 +71,7 @@ func NewServer(deps Deps) http.Handler {
 		panic(err) // only fails if rand fails
 	}
 	s := &server{Deps: deps, dummyHash: dummy, accountLimit: newLimiter(rate.Every(12*time.Second), 5),
-		codeLimit: newLimiter(rate.Every(200*time.Second), 3)}
+		codeLimit: newLimiter(rate.Every(200*time.Second), 3), submitLimit: newLimiter(rate.Every(6*time.Minute), 10)}
 	s.adminViews.at = map[string]time.Time{}
 	if s.LDAPRecheck == 0 {
 		s.LDAPRecheck = 15 * time.Minute
@@ -137,6 +140,35 @@ func (s *server) routes() *http.ServeMux {
 	mux.Handle("POST /api/r/{token}/verify", recipIP(s.uploaderVerify))
 	mux.Handle("GET /api/r/{token}/files", s.requireUploader(s.listUploaderFiles))
 	mux.HandleFunc("POST /api/r/{token}/logout", s.uploaderLogout)
+	// forms: staff, admins, then respondents (no staff login)
+	mux.Handle("POST /api/forms", s.requireUser(s.createForm))
+	mux.Handle("GET /api/forms", s.requireUser(s.listForms))
+	mux.Handle("GET /api/forms/{id}", s.requireUser(s.getForm))
+	mux.Handle("PUT /api/forms/{id}", s.requireUser(s.updateForm))
+	mux.Handle("DELETE /api/forms/{id}", s.requireUser(s.deleteForm))
+	mux.Handle("POST /api/forms/{id}/close", s.requireUser(s.closeForm))
+	mux.Handle("POST /api/forms/{id}/copy", s.requireUser(s.copyForm))
+	mux.Handle("GET /api/forms/{id}/responses", s.requireUser(s.listResponses(false)))
+	mux.Handle("GET /api/forms/{id}/responses/{rid}", s.requireUser(s.getResponse(false)))
+	mux.Handle("DELETE /api/forms/{id}/responses/{rid}", s.requireUser(s.deleteResponse))
+	mux.Handle("POST /api/forms/{id}/responses/{rid}/files/{fid}/save", s.requireUser(s.saveFormFile))
+	mux.Handle("GET /api/forms/{id}/summary", s.requireUser(s.formSummary(false)))
+	mux.Handle("GET /api/forms/{id}/export", s.requireUser(s.exportForm(false)))
+	mux.Handle("GET /api/admin/forms", s.requireAdmin(s.adminListForms))
+	mux.Handle("GET /api/admin/forms/{id}", s.requireAdmin(s.adminGetForm))
+	mux.Handle("POST /api/admin/forms/{id}/close", s.requireAdmin(s.adminCloseForm))
+	mux.Handle("GET /api/admin/forms/{id}/responses", s.requireAdmin(s.listResponses(true)))
+	mux.Handle("GET /api/admin/forms/{id}/responses/{rid}", s.requireAdmin(s.getResponse(true)))
+	mux.Handle("GET /api/admin/forms/{id}/summary", s.requireAdmin(s.formSummary(true)))
+	mux.Handle("GET /api/admin/forms/{id}/export", s.requireAdmin(s.exportForm(true)))
+	mux.HandleFunc("GET /api/f/{token}", s.formLanding)
+	mux.Handle("POST /api/f/{token}/code", recipIP(s.formCode))
+	mux.Handle("POST /api/f/{token}/verify", recipIP(s.formVerify))
+	mux.Handle("POST /api/f/{token}/open", perIP(http.HandlerFunc(s.formOpen)))
+	mux.Handle("GET /api/f/{token}/session", s.requireRespondent(s.formSession))
+	mux.Handle("DELETE /api/f/{token}/files/{fid}", s.requireRespondent(s.formRemoveFile))
+	mux.Handle("POST /api/f/{token}/submit", s.submitLimited(s.requireRespondent(s.formSubmit)))
+	mux.HandleFunc("POST /api/f/{token}/logout", s.formLogout)
 	mux.Handle("GET /api/admin/audit", s.requireAdmin(s.auditList))
 	mux.Handle("GET /api/admin/audit/export", s.requireAdmin(s.auditExport))
 	mux.Handle("POST /api/admin/audit/verify", s.requireAdmin(s.auditVerify))
@@ -189,6 +221,7 @@ func (s *server) routes() *http.ServeMux {
 			})
 		}
 		mux.Handle("/api/r/{token}/uploads/", postLimited(s.requireUploader(s.Uploads.ServeHTTP)))
+		mux.Handle("/api/f/{token}/uploads/", postLimited(s.requireRespondent(s.Uploads.ServeHTTP)))
 		mux.Handle("/api/vendor/uploads/", postLimited(s.requireVendor(s.Uploads.ServeHTTP)))
 	}
 	return mux

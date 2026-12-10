@@ -30,6 +30,7 @@ import (
 	"github.com/tntrock/secure-exchange/internal/auth"
 	"github.com/tntrock/secure-exchange/internal/blob"
 	"github.com/tntrock/secure-exchange/internal/config"
+	"github.com/tntrock/secure-exchange/internal/forms"
 	"github.com/tntrock/secure-exchange/internal/httpapi"
 	"github.com/tntrock/secure-exchange/internal/intake"
 	"github.com/tntrock/secure-exchange/internal/preview"
@@ -55,6 +56,7 @@ type handler struct {
 	trusted    []netip.Prefix
 	preview    config.PreviewConfig
 	rules      *rules.Service
+	forms      *forms.Service
 	mux        *http.ServeMux
 
 	// ponytail: in-process lock — single instance only; use a lease column for multi-instance
@@ -63,11 +65,11 @@ type handler struct {
 }
 
 // NewHandler serves the tus endpoints at /api/uploads/ (staff), /api/r/{token}/uploads/
-// (external uploaders) and /api/vendor/uploads/ (vendors). The caller must put
+// (external uploaders), /api/f/{token}/uploads/ (form respondents) and /api/vendor/uploads/ (vendors). The caller must put
 // the user in the request context (auth.WithUser) and create stagingDir.
-func NewHandler(pool *pgxpool.Pool, keys *sxcrypto.Keyring, store blob.Store, audit *audit.Log, stagingDir string, maxSize int64, trusted []netip.Prefix, pcfg config.PreviewConfig, rules *rules.Service) http.Handler {
-	h := &handler{pool: pool, keys: keys, store: store, audit: audit, stagingDir: stagingDir, maxSize: maxSize, trusted: trusted, preview: pcfg, rules: rules, mux: http.NewServeMux(), active: map[uuid.UUID]bool{}}
-	for _, p := range []string{"/api/uploads/", "/api/r/{token}/uploads/", "/api/vendor/uploads/"} { // staff, external uploaders, vendors
+func NewHandler(pool *pgxpool.Pool, keys *sxcrypto.Keyring, store blob.Store, audit *audit.Log, stagingDir string, maxSize int64, trusted []netip.Prefix, pcfg config.PreviewConfig, rules *rules.Service, forms *forms.Service) http.Handler {
+	h := &handler{pool: pool, keys: keys, store: store, audit: audit, stagingDir: stagingDir, maxSize: maxSize, trusted: trusted, preview: pcfg, rules: rules, forms: forms, mux: http.NewServeMux(), active: map[uuid.UUID]bool{}}
+	for _, p := range []string{"/api/uploads/", "/api/r/{token}/uploads/", "/api/f/{token}/uploads/", "/api/vendor/uploads/"} { // staff, external uploaders, respondents, vendors
 		h.mux.HandleFunc("OPTIONS "+p, h.options)
 		h.mux.HandleFunc("POST "+p+"{$}", h.create)
 		h.mux.HandleFunc("HEAD "+p+"{id}", h.head)
@@ -84,7 +86,7 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusPreconditionFailed)
 		return
 	}
-	if auth.UserFrom(r.Context()) == nil && intake.AccessFrom(r.Context()) == nil {
+	if auth.UserFrom(r.Context()) == nil && intake.AccessFrom(r.Context()) == nil && forms.AccessFrom(r.Context()) == nil {
 		w.WriteHeader(http.StatusUnauthorized)
 		return
 	}
@@ -103,6 +105,8 @@ type upload struct {
 	owner                 uuid.UUID
 	requestID, uploaderID *uuid.UUID // set for external uploads
 	vendorID              *uuid.UUID // set for vendor uploads
+	formResponseID        *uuid.UUID // set for form attachments: the respondent's draft response
+	formField             *string
 	name, contentType     string
 	size, offset          int64
 	wrappedDEK            []byte
@@ -166,6 +170,10 @@ func (h *handler) create(w http.ResponseWriter, r *http.Request) {
 	}
 	u := &upload{id: uuid.New(), name: meta["filename"], contentType: ctype, size: size}
 	u.owner, u.requestID, u.uploaderID, u.vendorID = caller(r)
+	if forms.AccessFrom(r.Context()) != nil { // a respondent names the file field it uploads to
+		field := meta["field"]
+		u.formField = &field
+	}
 	if u.vendorID != nil { // a vendor names the staff member it uploads to
 		rcpt, err := uuid.Parse(meta["recipient"])
 		ok := err == nil
@@ -197,7 +205,7 @@ func (h *handler) create(w http.ResponseWriter, r *http.Request) {
 		fail(w, "rules", err)
 		return
 	}
-	external := u.uploaderID != nil || u.vendorID != nil
+	external := u.external()
 	switch {
 	case rl.MaxFileBytes > 0 && size > rl.MaxFileBytes, external && rl.UploadMaxBytes > 0 && size > rl.UploadMaxBytes:
 		forbid(w, "file_too_large")
@@ -271,7 +279,8 @@ func forbid(w http.ResponseWriter, code string) {
 
 // caller identifies who is uploading: staff (auth.User, no request), a vendor
 // (vendorID set; the owner comes from the upload's metadata, so it is Nil here)
-// or an external uploader (owner is the request's owner). ServeHTTP guarantees one.
+// an external uploader (owner is the request's owner) or a form respondent (owner is the form's
+// owner; no request, uploader or vendor). ServeHTTP guarantees one.
 func caller(r *http.Request) (owner uuid.UUID, requestID, uploaderID, vendorID *uuid.UUID) {
 	if u := auth.UserFrom(r.Context()); u != nil {
 		if u.Role == "vendor" {
@@ -279,11 +288,21 @@ func caller(r *http.Request) (owner uuid.UUID, requestID, uploaderID, vendorID *
 		}
 		return u.ID, nil, nil, nil
 	}
+	if fa := forms.AccessFrom(r.Context()); fa != nil {
+		return fa.Form.OwnerID, nil, nil, nil
+	}
 	a := intake.AccessFrom(r.Context())
 	return a.Request.OwnerID, &a.Request.ID, &a.Uploader.ID, nil
 }
 
-var intakeCodes = map[error]string{intake.ErrExtNotAllowed: "ext_not_allowed", intake.ErrTooManyFiles: "too_many_files", intake.ErrQuotaExceeded: "quota_exceeded"}
+// external reports an upload from outside staff: it is virus-scanned and bound by the external-upload rules.
+func (u *upload) external() bool {
+	return u.uploaderID != nil || u.vendorID != nil || u.formField != nil
+}
+
+var intakeCodes = map[error]string{intake.ErrExtNotAllowed: "ext_not_allowed", intake.ErrTooManyFiles: "too_many_files", intake.ErrQuotaExceeded: "quota_exceeded",
+	forms.ErrExtNotAllowed: "ext_not_allowed", forms.ErrTooManyFiles: "too_many_files", forms.ErrTooLarge: "file_too_large",
+	forms.ErrNoFileField: "no_file_field", forms.ErrGone: "gone", forms.ErrFull: "form_full", forms.ErrAlreadySent: "already_submitted"}
 
 func intakeCode(err error) string {
 	for e, c := range intakeCodes {
@@ -308,11 +327,18 @@ func (h *handler) insertUpload(r *http.Request, u *upload, quota int64) error {
 			return err
 		}
 	}
+	if u.formField != nil {
+		draft, err := h.forms.CheckUpload(ctx, tx, forms.AccessFrom(ctx), *u.formField, u.name, u.size, httpapi.ClientIP(r, h.trusted), httpapi.UserAgent(r))
+		if err != nil {
+			return err
+		}
+		u.formResponseID = &draft
+	}
 	if err := h.checkQuota(ctx, tx, u, quota); err != nil {
 		return err
 	}
-	if _, err := tx.Exec(ctx, `INSERT INTO uploads (id, owner_id, name, content_type, size, wrapped_dek, key_id, hash_state, request_id, uploader_id, vendor_id)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`, u.id, u.owner, u.name, u.contentType, u.size, u.wrappedDEK, u.keyID, u.hashState, u.requestID, u.uploaderID, u.vendorID); err != nil {
+	if _, err := tx.Exec(ctx, `INSERT INTO uploads (id, owner_id, name, content_type, size, wrapped_dek, key_id, hash_state, request_id, uploader_id, vendor_id, form_response_id, form_field)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`, u.id, u.owner, u.name, u.contentType, u.size, u.wrappedDEK, u.keyID, u.hashState, u.requestID, u.uploaderID, u.vendorID, u.formResponseID, u.formField); err != nil {
 		return err
 	}
 	return tx.Commit(ctx)
@@ -368,16 +394,21 @@ func (h *handler) load(r *http.Request) (*upload, error) {
 		return nil, nil
 	}
 	u := &upload{id: id}
-	// staff match only their own uploads (no uploader, no vendor), uploaders and vendors only their own
-	q, args := ` AND owner_id = $2 AND uploader_id IS NOT DISTINCT FROM $3::uuid AND vendor_id IS NULL`, []any{id}
-	if owner, _, uploader, vendorID := caller(r); vendorID != nil {
+	// staff match only their own uploads (no uploader, no vendor, no form), uploaders, vendors and
+	// respondents only their own (a respondent's are on the draft of their session)
+	q, args := ` AND owner_id = $2 AND uploader_id IS NOT DISTINCT FROM $3::uuid AND vendor_id IS NULL AND form_response_id IS NULL`, []any{id}
+	if fa := forms.AccessFrom(r.Context()); fa != nil {
+		q, args = ` AND form_response_id = (SELECT id FROM form_responses WHERE session_hash = $2 AND status = 'draft')`, append(args, fa.SessionHash)
+	} else if owner, _, uploader, vendorID := caller(r); vendorID != nil {
 		q, args = ` AND vendor_id = $2`, append(args, *vendorID)
 	} else {
 		args = append(args, owner, uploader)
 	}
-	err = h.pool.QueryRow(r.Context(), `SELECT owner_id, name, content_type, size, "offset", wrapped_dek, key_id, hash_state, request_id, uploader_id, vendor_id
+	err = h.pool.QueryRow(r.Context(), `SELECT owner_id, name, content_type, size, "offset", wrapped_dek, key_id, hash_state, request_id, uploader_id, vendor_id,
+			form_response_id, form_field
 		FROM uploads WHERE id = $1`+q, args...).
-		Scan(&u.owner, &u.name, &u.contentType, &u.size, &u.offset, &u.wrappedDEK, &u.keyID, &u.hashState, &u.requestID, &u.uploaderID, &u.vendorID)
+		Scan(&u.owner, &u.name, &u.contentType, &u.size, &u.offset, &u.wrappedDEK, &u.keyID, &u.hashState, &u.requestID, &u.uploaderID, &u.vendorID,
+			&u.formResponseID, &u.formField)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -589,13 +620,15 @@ func (h *handler) finish(r *http.Request, u *upload, sum hash.Hash) error {
 	if err := tx.QueryRow(ctx, `SELECT wrapped_dek, key_id FROM uploads WHERE id = $1 FOR UPDATE`, u.id).Scan(&u.wrappedDEK, &u.keyID); err != nil {
 		return err
 	}
-	external := u.uploaderID != nil || u.vendorID != nil // scanned before staff can open it
+	external := u.external() // scanned before staff can open it
 	scan := "none"
 	if external {
 		scan = "pending"
 	}
-	if _, err := tx.Exec(ctx, `INSERT INTO files (id, owner_id, name, content_type, size, sha256, wrapped_dek, key_id, storage_key, request_id, uploader_id, vendor_id, scan_status)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`, u.id, u.owner, u.name, u.contentType, u.size, sum.Sum(nil), u.wrappedDEK, u.keyID, key, u.requestID, u.uploaderID, u.vendorID, scan); err != nil {
+	if _, err := tx.Exec(ctx, `INSERT INTO files (id, owner_id, name, content_type, size, sha256, wrapped_dek, key_id, storage_key, request_id, uploader_id, vendor_id, scan_status,
+			form_response_id, form_field)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`, u.id, u.owner, u.name, u.contentType, u.size, sum.Sum(nil), u.wrappedDEK, u.keyID, key, u.requestID, u.uploaderID, u.vendorID, scan,
+		u.formResponseID, u.formField); err != nil {
 		return err
 	}
 	if external {
@@ -638,6 +671,13 @@ func (h *handler) finish(r *http.Request, u *upload, sum hash.Hash) error {
 	if u.vendorID != nil {
 		ev.ActorType, ev.ActorID = "vendor", u.vendorID.String()
 		ev.Detail = map[string]any{"name": u.name, "size": u.size, "recipient_id": u.owner.String()}
+	}
+	if fa := forms.AccessFrom(r.Context()); u.formField != nil && fa != nil {
+		ev.ActorType, ev.ActorID = "respondent", "public"
+		if fa.Respondent != nil {
+			ev.ActorID = fa.Respondent.Email
+		}
+		ev.Detail = map[string]any{"name": u.name, "size": u.size, "form_id": fa.Form.ID.String()}
 	}
 	if err := h.audit.Append(ctx, ev); err != nil {
 		slog.Error("audit append", "action", audit.ActUpload, "err", err)
@@ -684,8 +724,8 @@ func (h *handler) delete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer h.unlock(u.id)
-	tag, err := h.pool.Exec(r.Context(), `DELETE FROM uploads WHERE id = $1 AND owner_id = $2 AND uploader_id IS NOT DISTINCT FROM $3::uuid AND vendor_id IS NOT DISTINCT FROM $4::uuid`,
-		u.id, u.owner, u.uploaderID, u.vendorID)
+	tag, err := h.pool.Exec(r.Context(), `DELETE FROM uploads WHERE id = $1 AND owner_id = $2 AND uploader_id IS NOT DISTINCT FROM $3::uuid AND vendor_id IS NOT DISTINCT FROM $4::uuid
+		AND form_response_id IS NOT DISTINCT FROM $5::uuid`, u.id, u.owner, u.uploaderID, u.vendorID, u.formResponseID)
 	if err != nil {
 		fail(w, "delete", err)
 		return

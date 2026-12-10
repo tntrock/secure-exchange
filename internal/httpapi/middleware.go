@@ -192,7 +192,7 @@ func (s *server) requireAdmin(next http.HandlerFunc) http.Handler {
 func (s *server) external(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		p := r.URL.Path
-		if strings.HasPrefix(p, "/api/s/") || strings.HasPrefix(p, "/api/r/") || strings.HasPrefix(p, "/api/vendor/") || strings.HasPrefix(p, "/api/invite/") {
+		if strings.HasPrefix(p, "/api/s/") || strings.HasPrefix(p, "/api/r/") || strings.HasPrefix(p, "/api/f/") || strings.HasPrefix(p, "/api/vendor/") || strings.HasPrefix(p, "/api/invite/") {
 			rl, err := s.Rules.Get(r.Context())
 			if err != nil {
 				writeJSON(w, http.StatusInternalServerError, errBody("internal"))

@@ -191,3 +191,52 @@ func TestForceTOTPRoundTrip(t *testing.T) {
 		t.Fatal("not stored")
 	}
 }
+
+func TestFormsRules(t *testing.T) {
+	ctx := context.Background()
+	pool := testdb.New(t)
+	s := New(pool, 1<<30)
+	if err := s.Seed(ctx, 30); err != nil {
+		t.Fatal(err)
+	}
+	r, _ := s.Get(ctx)
+	if r.FormsPublic != FormsPublicNoFiles || r.FormsMaxResponses != DefaultFormsMaxResponses {
+		t.Fatalf("defaults %+v", r)
+	}
+	update := func(mod func(*Rules)) (Rules, error) {
+		x := r
+		mod(&x)
+		tx, _ := pool.Begin(ctx)
+		defer tx.Rollback(ctx)
+		if _, err := s.Update(ctx, tx, x); err != nil {
+			return x, err
+		}
+		got, err := s.GetTx(ctx, tx)
+		if err == nil {
+			err = tx.Commit(ctx)
+		}
+		return got, err
+	}
+	for _, c := range []struct {
+		mod   func(*Rules)
+		field string
+	}{
+		{func(x *Rules) { x.FormsPublic = "maybe" }, "forms_public"},
+		{func(x *Rules) { x.FormsMaxResponses = -1 }, "forms_max_responses"},
+		{func(x *Rules) { x.FormsMaxResponses = MaxFormsResponses + 1 }, "forms_max_responses"},
+	} {
+		var ve *ValidationError
+		if _, err := update(c.mod); !errors.As(err, &ve) || ve.Field != c.field {
+			t.Fatalf("%v, want %s", err, c.field)
+		}
+	}
+	// a client from before forms omits both: defaults apply
+	got, err := update(func(x *Rules) { x.FormsPublic, x.FormsMaxResponses = "", 0 })
+	if err != nil || got.FormsPublic != FormsPublicNoFiles || got.FormsMaxResponses != DefaultFormsMaxResponses {
+		t.Fatal(got, err)
+	}
+	got, err = update(func(x *Rules) { x.FormsPublic, x.FormsMaxResponses = FormsPublicOn, 5 })
+	if err != nil || got.FormsPublic != FormsPublicOn || got.FormsMaxResponses != 5 {
+		t.Fatal(got, err)
+	}
+}

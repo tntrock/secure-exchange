@@ -22,6 +22,11 @@ import VendorShares from "./pages/vendor/VendorShares";
 import VendorShare from "./pages/vendor/VendorShare";
 import VendorUpload from "./pages/vendor/VendorUpload";
 import Invite from "./pages/Invite";
+import Forms from "./pages/forms/Forms";
+import FormEdit from "./pages/forms/FormEdit";
+import FormDetail from "./pages/forms/FormDetail";
+import Fill from "./pages/form/Fill";
+import AllForms from "./pages/admin/AllForms";
 import Access from "./pages/recipient/Access";
 import "./style.css";
 
@@ -38,6 +43,12 @@ createRoot(document.getElementById("root")!).render(
         <Route path="/shares/:id" element={<Private roles={STAFF}><ShareDetail /></Private>} />
         <Route path="/requests" element={<Private roles={STAFF}><Requests /></Private>} />
         <Route path="/requests/:id" element={<Private roles={STAFF}><RequestDetail /></Private>} />
+        <Route path="/forms" element={<Private roles={STAFF}><Forms /></Private>} />
+        <Route path="/forms/new" element={<Private roles={STAFF}><FormEdit /></Private>} />
+        <Route path="/forms/:id" element={<Private roles={STAFF}><FormDetail /></Private>} />
+        <Route path="/forms/:id/edit" element={<Private roles={STAFF}><FormEdit /></Private>} />
+        <Route path="/admin/forms" element={<Private roles={["admin"]}><AllForms /></Private>} />
+        <Route path="/admin/forms/:id" element={<Private roles={["admin"]}><FormDetail admin /></Private>} />
         <Route path="/vendors" element={<Private roles={STAFF}><Vendors /></Private>} />
         <Route path="/settings/totp" element={<Private roles={STAFF}><TotpSetup /></Private>} />
         <Route path="/settings" element={<Private roles={STAFF}><Settings /></Private>} />
@@ -55,6 +66,7 @@ createRoot(document.getElementById("root")!).render(
         <Route path="/activate/:token" element={<Invite kind="staff" />} />
         <Route path="/s/:token" element={<Access />} />
         <Route path="/r/:token" element={<UploadPage />} />
+        <Route path="/f/:token" element={<Fill />} />
         <Route path="*" element={<Navigate to="/files" replace />} />
       </Routes>
     </BrowserRouter>

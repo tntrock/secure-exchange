@@ -14,20 +14,23 @@ This manual explains how to send and receive files with the Secure Exchange syst
   - [4. Managing shares](#4-managing-shares)
   - [5. Upload requests: collecting files from outsiders](#5-upload-requests-collecting-files-from-outsiders)
   - [6. Vendor accounts](#6-vendor-accounts)
+  - [7. Forms: surveys for outsiders](#7-forms-surveys-for-outsiders)
 - **Part 2: External users**
-  - [7. Receiving shared files (one-time share recipients)](#7-receiving-shared-files-one-time-share-recipients)
-  - [8. Uploading files for an upload request](#8-uploading-files-for-an-upload-request)
-  - [9. Using a vendor account](#9-using-a-vendor-account)
-- [10. FAQ](#10-faq)
+  - [8. Receiving shared files (one-time share recipients)](#8-receiving-shared-files-one-time-share-recipients)
+  - [9. Uploading files for an upload request](#9-uploading-files-for-an-upload-request)
+  - [10. Using a vendor account](#10-using-a-vendor-account)
+  - [11. Filling in a form](#11-filling-in-a-form)
+- [12. FAQ](#12-faq)
 
 ## Which kind of user are you?
 
 | Role | How you get in | Read |
 |---|---|---|
 | **Staff** (including administrators) | An account issued by your company; sign in with email and password | Part 1 |
-| **One-time share recipient** | You received a share invitation email; open the link and verify with an emailed code | Section 7 |
-| **Uploader** | You received an email asking you to upload files; verify with an emailed code | Section 8 |
-| **Vendor** | An outside person you work with long-term, with their own account (password plus two-factor authentication) | Section 9 |
+| **One-time share recipient** | You received a share invitation email; open the link and verify with an emailed code | Section 8 |
+| **Uploader** | You received an email asking you to upload files; verify with an emailed code | Section 9 |
+| **Vendor** | An outside person you work with long-term, with their own account (password plus two-factor authentication) | Section 10 |
+| **Form respondent** | You received a form invitation or a form link | Section 11 |
 
 You can switch between **繁體中文** and **English** at the top right of the screen.
 
@@ -300,11 +303,49 @@ The creator and administrators can do the following to a vendor:
 - Any staff member can share files with any "Active" vendor (see [Creating a share](#3-creating-a-share)).
 - Vendors can upload files directly to **staff who have shared with them** or **the staff member who created their account**. Received files appear in your "My files" marked "Vendor upload: vendor email" and are virus-scanned.
 
+## 7. Forms: surveys for outsiders
+
+Forms let you collect answers from people outside the company, such as vendor questionnaires or satisfaction surveys. Responses go straight into the system, encrypted, without passing through email or a third-party form service.
+
+### Creating a form
+
+1. Click "Forms" at the top, then "New form".
+2. Enter a title and description, and choose **who can answer**:
+
+| Who answers | Description |
+|---|---|
+| Listed people (email code) | Enter the respondents' email addresses (up to 200). Each receives an invitation, opens the link and verifies with an emailed code; each can answer once. You know who sent each response. |
+| Anyone with the link | No verification, for widely distributed surveys. Responses are not tied to a person. The administrator decides whether these are allowed and whether they may have file questions. |
+
+3. Set **Open until** (the closing date), **Maximum responses** and **Notify me** (on each response, a daily summary, or never; public forms default to the daily summary).
+4. Add questions. Types: short text, long text, single choice, multiple choice, number, date, email and file upload. Each question can be required and can have help text. A file question can limit the number of files, size per file and extensions (no wider than the administrator's external upload rules).
+5. Click "Create form".
+
+> Once anyone has answered, the questions can no longer change (old responses would no longer match them). The title, description, closing date, maximum responses and notification can still change, and you can add people to the list. To change the questions, click "Copy" and send out the new form.
+
+### Viewing results
+
+Open a form to see:
+
+- **The form link**: click "Copy link" to forward it yourself.
+- **Respondents** (listed forms): whether each has opened and answered.
+- **Summary**: how many answered each question; counts per option for choice questions; minimum, maximum and mean for number questions.
+- **Responses**: when each was sent and by whom; click "View" for the full answers. Attachments can be downloaded once the virus scan finds them clean; "Save to my files" puts an attachment in "My files", where you can share it like any other file.
+- **Export CSV**: download every response. A value starting with `=`, `+`, `-` or `@` gets a leading `'` so Excel does not run it as a formula.
+
+Other actions: "Close form" stops responses at once; deleting a single response lets that listed person answer again; "Delete form" removes the form with all responses and every attachment not saved to "My files".
+
+### Security notes
+
+- Responses come from outside: the system always shows them as plain text and never runs code or links in them.
+- Notification emails only say that a response arrived; they never contain the answers. Read them in the system.
+- The system never sends email to an address a respondent typed in.
+
 ---
 
 # Part 2: External users
 
-## 7. Receiving shared files (one-time share recipients)
+## 8. Receiving shared files (one-time share recipients)
 
 1. You receive an invitation email saying someone shared files with you, containing the share link.
 2. Open the link, enter **the email address the invitation was sent to**, and click "Send code".
@@ -325,7 +366,7 @@ Things to know:
 - If you see "The file is still being prepared or scanned, please try again shortly", the watermarked version is still being generated; wait a few minutes before downloading.
 - When you are done, click "Leave".
 
-## 8. Uploading files for an upload request
+## 9. Uploading files for an upload request
 
 1. You receive an invitation email asking you to upload files.
 2. Open the link, enter the email address the email was sent to, click "Send code", then enter the 6-digit code from the email and click "Verify".
@@ -348,7 +389,7 @@ Common messages:
 
 Uploaded files are virus-scanned, and the other party can open them only after they are confirmed clean.
 
-## 9. Using a vendor account
+## 10. Using a vendor account
 
 ### Activating your account (first time)
 
@@ -374,16 +415,37 @@ After you sign in you land on "Shared with me", which lists everything shared wi
 1. Click "Upload" at the top.
 2. In "Recipient", choose who to send to. The list contains only staff who have shared files with you or who created your account; if the list is empty, ask them to share a file with you first.
 3. After choosing a recipient, drag files into the upload area. Uploads can be paused and resumed.
-   - You may see "This file type is not allowed", "File is too large" or "The recipient's storage is full", for the same reasons as in the common messages under [Uploading files for an upload request](#8-uploading-files-for-an-upload-request).
+   - You may see "This file type is not allowed", "File is too large" or "The recipient's storage is full", for the same reasons as in the common messages under [Uploading files for an upload request](#9-uploading-files-for-an-upload-request).
 4. "Your uploads" lists the files you have sent and their recipients. Uploaded files are virus-scanned.
 
 ### Account expiry or deactivation
 
 Accounts have an expiry date. Once expired or disabled, you cannot sign in, and sessions in use end immediately. To extend the account, contact the staff member who created it.
 
+## 11. Filling in a form
+
+1. Open the form link you received.
+   - For a **listed** form: enter the email address the invitation was sent to, click "Send code", then enter the 6-digit code from the email and click "Continue".
+   - For a **public** form: start answering right away.
+2. Answer the questions; those marked `*` are required. For file questions, drop files on the upload area or click to choose them; click "Remove" to take one back.
+3. Click "Send". When you see "Thank you, your answers were received." you are done. A listed form can be answered once per person.
+
+Common messages:
+
+| Message | Cause |
+|---|---|
+| This form is closed | The closing date has passed, or the owner closed it. |
+| This form takes no more responses | The response limit was reached. |
+| You have already answered this form. | A listed form takes one response per person. To change it, contact the owner. |
+| Please check your answer | An answer has the wrong format (for example text in a number question); the question is named in brackets. |
+| Too many attempts, please wait a while | Too many submissions in a short time. |
+| This form cannot be opened from your network | The administrator only allows external users from certain networks. |
+
+Uploaded attachments are virus-scanned.
+
 ---
 
-## 10. FAQ
+## 12. FAQ
 
 **Q: I did not receive the invitation email or the code?**
 Check your spam folder first. Code emails usually arrive within a minute. If there is still nothing, make sure the email you entered is exactly the address the invitation was sent to.

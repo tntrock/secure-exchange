@@ -19,6 +19,7 @@ import (
 	"github.com/tntrock/secure-exchange/internal/blob"
 	"github.com/tntrock/secure-exchange/internal/config"
 	"github.com/tntrock/secure-exchange/internal/db"
+	"github.com/tntrock/secure-exchange/internal/forms"
 	"github.com/tntrock/secure-exchange/internal/httpapi"
 	"github.com/tntrock/secure-exchange/internal/intake"
 	"github.com/tntrock/secure-exchange/internal/ldapauth"
@@ -108,6 +109,8 @@ func serve(ctx context.Context) error {
 		return fmt.Errorf("seed rules: %w", err)
 	}
 	go siteRules.RunRetention(ctx, store, auditLog, time.Hour)
+	formsSvc := forms.NewService(pool, outbox, keys, cfg.BaseURL, siteRules, store)
+	go formsSvc.RunMaintenance(ctx, auditLog, time.Hour)
 	if cfg.Syslog.Addr != "" {
 		host, _ := os.Hostname()
 		go (&syslogfwd.Forwarder{Pool: pool, Cfg: cfg.Syslog, Host: host}).Run(ctx)
@@ -137,13 +140,14 @@ func serve(ctx context.Context) error {
 		Users: users, Sessions: sessions, Audit: auditLog,
 		Pool: pool, Keys: keys, Store: store, Shares: share.NewService(pool, outbox, keys, cfg.BaseURL, siteRules),
 		Requests:       intake.NewService(pool, outbox, keys, cfg.BaseURL, siteRules),
+		Forms:          formsSvc,
 		Vendors:        vendor.NewService(pool, users, sessions, outbox, cfg.BaseURL, cfg.VendorCreation, siteRules),
 		Accounts:       account.New(pool, users, sessions, outbox, siteRules, cfg.BaseURL),
 		Rules:          siteRules,
 		SyslogEnabled:  cfg.Syslog.Addr != "",
 		TrustedProxies: cfg.TrustedProxies, SessionTTL: cfg.SessionTTL, CodeDelay: 300 * time.Millisecond,
 		FontFile: cfg.FontFile, Mark: cfg.Mark,
-		Uploads: upload.NewHandler(pool, keys, store, auditLog, cfg.StagingDir, cfg.MaxFileSize, cfg.TrustedProxies, cfg.Preview, siteRules),
+		Uploads: upload.NewHandler(pool, keys, store, auditLog, cfg.StagingDir, cfg.MaxFileSize, cfg.TrustedProxies, cfg.Preview, siteRules, formsSvc),
 	})
 	srv := &http.Server{Addr: cfg.Listen, Handler: handler, ReadHeaderTimeout: 10 * time.Second}
 

@@ -136,3 +136,41 @@ func StaffInvitation(url, inviterName string, expires time.Time) (string, string
 			sep +
 			fmt.Sprintf("%s has created a secure-exchange staff account for you. Open the link to set your password:\n%s\n\nThis link expires at %s and can be used once.", inviterName, url, ex)
 }
+
+// oneLine drops CR, LF and other control characters from staff-entered text placed in a mail (a form title).
+func oneLine(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r < 0x20 || r == 0x7f || r >= 0x80 && r < 0xa0 {
+			return ' '
+		}
+		return r
+	}, s)
+}
+
+// FormInvitation asks a listed respondent to fill in a form; the title is staff text, kept to one line.
+func FormInvitation(url, senderName, title string, expires time.Time) (string, string) {
+	title = oneLine(title)
+	ex := expires.UTC().Format("2006-01-02 15:04 UTC")
+	return subject("有人請您填寫表單", "You have been asked to fill in a form"),
+		fmt.Sprintf("%s 邀請您填寫表單「%s」。\n開啟連結後，請輸入寄到此信箱的驗證碼：\n%s\n\n此表單將於 %s 截止。", senderName, title, url, ex) +
+			sep +
+			fmt.Sprintf("%s has asked you to fill in the form \"%s\".\nOpen the link and enter the verification code sent to this address:\n%s\n\nThe form closes at %s.", senderName, title, url, ex)
+}
+
+// NotifyFormResponse tells a form's owner a response arrived. It never carries the answers (spec §6.6).
+func NotifyFormResponse(title, url string) (string, string) {
+	title = oneLine(title)
+	return subject("您的表單收到一份回覆", "Your form received a response"),
+		fmt.Sprintf("表單「%s」收到一份新回覆：\n%s", title, url) +
+			sep +
+			fmt.Sprintf("The form \"%s\" received a new response:\n%s", title, url)
+}
+
+// NotifyFormDigest is the daily count of new responses to one form.
+func NotifyFormDigest(title string, n int, url string) (string, string) {
+	title = oneLine(title)
+	return subject("表單每日回覆摘要", "Daily form responses"),
+		fmt.Sprintf("表單「%s」過去一天收到 %d 份新回覆：\n%s", title, n, url) +
+			sep +
+			fmt.Sprintf("The form \"%s\" received %d new responses in the last day:\n%s", title, n, url)
+}

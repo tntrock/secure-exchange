@@ -26,7 +26,8 @@ func (s *server) listFiles(w http.ResponseWriter, r *http.Request) {
 			COALESCE(p.status, 'unsupported'), COALESCE(p.kind, 'none'), COALESCE(p.width, 0), COALESCE(p.height, 0),
 			f.scan_status, f.scan_result, f.request_id, v.email
 		FROM files f LEFT JOIN file_previews p ON p.file_id = f.id LEFT JOIN users v ON v.id = f.vendor_id
-		WHERE f.owner_id = $1 AND f.deleted_at IS NULL ORDER BY f.created_at DESC`, u.ID)
+		WHERE f.owner_id = $1 AND f.deleted_at IS NULL AND (f.form_field IS NULL OR f.form_saved) -- form attachments live on the form until saved
+		ORDER BY f.created_at DESC`, u.ID)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, errBody("internal"))
 		return

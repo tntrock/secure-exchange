@@ -505,7 +505,7 @@ AD 帳號刪除後重建（`objectGUID` 改變、email 相同），或 email 轉
 
 ## 7. 強制規則
 
-管理員可以在網頁介面訂定全站規則，強制套用在所有員工與外部使用者身上。登入後點選上方的「規則」（只有管理員看得到），共有 14 項設定，分成五組：安全性、分享、收件人、外部上傳、儲存空間。按「儲存」後立即生效：系統在每一個請求都會重新讀取規則，不必重啟服務。儲存後頁面會顯示「受影響的分享：N」。
+管理員可以在網頁介面訂定全站規則，強制套用在所有員工與外部使用者身上。登入後點選上方的「規則」（只有管理員看得到），共有 16 項設定，分成六組：安全性、分享、收件人、外部上傳、儲存空間、表單。按「儲存」後立即生效：系統在每一個請求都會重新讀取規則，不必重啟服務。儲存後頁面會顯示「受影響的分享：N」。
 
 ### 設定一覽
 
@@ -548,6 +548,15 @@ AD 帳號刪除後重建（`objectGUID` 改變、email 相同），或 email 轉
 | 每位使用者儲存配額（MiB） | `0` 表示不限。 |
 | 保存天數 | `0` 表示不自動清除，見下方「自動清除」。 |
 
+**表單**
+
+| 設定 | 說明 |
+|---|---|
+| 公開表單 | 「不允許」：員工只能建立指定名單的表單，既有的公開表單連結立即失效。「允許，但不能有附件」（預設）：公開表單不能有附件題，既有公開表單的附件題停止接收檔案、也不再是必填。「允許」：公開表單可以有附件題。指定名單的表單一律可以有附件題。 |
+| 單一表單回覆上限 | 1 至 100000，預設 1000。員工設定的回覆上限不能超過此值。 |
+
+表單的附件同樣受「外部上傳」的副檔名與大小限制、「允許外部使用者連線的網路」與儲存配額（算在表單擁有者身上）約束，並經病毒掃描。
+
 欄位上限：網域各最多 200 個、副檔名最多 200 個、網路最多 100 個。網域與副檔名會自動轉成小寫並去除重複；副檔名只能包含英文字母與數字。格式有誤時，頁面會在該欄位旁顯示錯誤，整份規則不會儲存。
 
 ### 對員工分享選項的影響
@@ -585,6 +594,8 @@ AD 帳號刪除後重建（`objectGUID` 改變、email 相同），或 email 轉
 - 且**所有**引用它的分享與上傳請求都已結束（過期或撤銷）超過 N 天。
 
 從未分享過的檔案，以及廠商直接上傳、從未被分享過的檔案，**不會**被清除。清除會寫入稽核紀錄 `file.retention_delete`（`actor_type` 為 `system`）。清除後無法復原，調低保存天數前請先確認備份。
+
+表單的回覆也適用保存天數：表單截止或關閉超過 N 天後，系統刪除它的所有回覆與附件（已存到員工「我的檔案」的附件除外），並寫入稽核紀錄 `form.retention_delete`。超過 24 小時未送出的填寫草稿與其附件，不論保存天數，每小時清除一次。
 
 ### 過期資料清理
 
@@ -714,12 +725,13 @@ worker 會用 LibreOffice、poppler 與 FFmpeg 處理不受信任的檔案，因
 | 檔案 | `file.upload`、`file.download`、`file.view`、`file.delete`、`file.scan` |
 | 分享 | `share.create`、`share.revoke`、`share.recipient.add`、`share.recipient.revoke`、`share.otp.request`、`share.otp.verify` |
 | 上傳請求 | `request.create`、`request.revoke`、`request.otp.request`、`request.otp.verify` |
+| 表單 | `form.create`、`form.update`、`form.copy`、`form.close`、`form.delete`、`form.otp.request`、`form.otp.verify`、`form.open`（開啟公開表單）、`form.submit`（含驗證失敗的欄位名稱，不含答案）、`form.response.view`（`detail.admin` 為 `true` 表示管理員檢視）、`form.response.delete`、`form.file.save`、`form.export`、`form.retention_delete` |
 | 使用者 | `user.create`、`user.activate`、`user.disable`、`user.enable`、`user.role`、`user.totp_reset`、`user.reinvite` |
 | 廠商 | `vendor.create`、`vendor.approve`、`vendor.reject`、`vendor.disable`、`vendor.enable`、`vendor.expiry`、`vendor.reinvite`、`vendor.activate` |
 | 溯源與稽核 | `trace.lookup`、`audit.export`、`audit.verify` |
 | 強制規則 | `rules.update`（含修改前後的規則）、`file.retention_delete`（自動清除，`actor_type` 為 `system`） |
 
-`actor_type` 表示操作者類型：`user`（員工、管理員）、`vendor`、`recipient`（分享收件人，廠商檢視分享時也記為此類）、`uploader`（上傳請求的上傳者）、`system`（系統自動作業，例如病毒掃描）。
+`actor_type` 表示操作者類型：`user`（員工、管理員）、`vendor`、`recipient`（分享收件人，廠商檢視分享時也記為此類）、`uploader`（上傳請求的上傳者）、`respondent`（表單填表人；公開表單記為 `public`）、`system`（系統自動作業，例如病毒掃描）。
 
 ### 11.1 轉送到 SIEM（syslog）
 

@@ -73,7 +73,7 @@ func newEnv(t *testing.T) *env {
 		}
 		e.users[name] = u
 	}
-	e.h = NewHandler(pool, keys, flakyStore{store, &e.failPut}, audit.New(pool), e.staging, testMax, nil, config.PreviewConfig{MaxBytes: testMax, MaxVideoBytes: testMax}, e.rules).(*handler)
+	e.h = NewHandler(pool, keys, flakyStore{store, &e.failPut}, audit.New(pool), e.staging, testMax, nil, config.PreviewConfig{MaxBytes: testMax, MaxVideoBytes: testMax}, e.rules, nil).(*handler)
 	h := e.h
 	// stands in for httpapi's requireUser
 	e.ts = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

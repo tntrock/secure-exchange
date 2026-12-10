@@ -66,7 +66,8 @@ type file struct {
 	deleted         bool
 	owner, uploader string
 	notifyUpload    bool
-	requestID       *uuid.UUID // nil for a vendor upload
+	requestID       *uuid.UUID // nil for a vendor upload or a form attachment
+	formID          *uuid.UUID // set for a form attachment
 }
 
 // RunOnce claims and scans one file; false means the queue is empty.
@@ -88,10 +89,12 @@ func (w *Worker) RunOnce(ctx context.Context) (bool, error) {
 		return false, err
 	}
 	if err := w.Pool.QueryRow(ctx, `SELECT f.name, f.size, f.wrapped_dek, f.key_id, f.storage_key, f.deleted_at IS NOT NULL,
-			o.email, f.request_id, COALESCE(u.email, v.email, ''), o.notify_upload
+			o.email, f.request_id, COALESCE(u.email, v.email, fq.email, CASE WHEN fr.id IS NOT NULL THEN 'form respondent' END, ''), o.notify_upload,
+			fr.form_id
 		FROM files f JOIN users o ON o.id = f.owner_id LEFT JOIN request_uploaders u ON u.id = f.uploader_id
 		  LEFT JOIN users v ON v.id = f.vendor_id
-		WHERE f.id = $1`, f.id).Scan(&f.name, &f.size, &f.wrapped, &f.keyID, &f.key, &f.deleted, &f.owner, &f.requestID, &f.uploader, &f.notifyUpload); err != nil {
+		  LEFT JOIN form_responses fr ON fr.id = f.form_response_id LEFT JOIN form_respondents fq ON fq.id = fr.respondent_id
+		WHERE f.id = $1`, f.id).Scan(&f.name, &f.size, &f.wrapped, &f.keyID, &f.key, &f.deleted, &f.owner, &f.requestID, &f.uploader, &f.notifyUpload, &f.formID); err != nil {
 		return true, w.retry(ctx, f, err)
 	}
 	if f.deleted {
@@ -171,10 +174,13 @@ func (w *Worker) finish(ctx context.Context, f *file, status, result string) err
 	url := w.BaseURL + "/files" // a vendor upload lands in the owner's files
 	if f.requestID != nil {
 		url = w.BaseURL + "/requests/" + f.requestID.String()
+	} else if f.formID != nil {
+		url = w.BaseURL + "/forms/" + f.formID.String()
 	}
 	switch status {
 	case "clean", "skipped":
-		if !f.notifyUpload { // owner opted out; virus and error notices are always sent
+		// owner opted out, or a form attachment (the response notice covers it); virus and error notices are always sent
+		if !f.notifyUpload || f.formID != nil {
 			to = nil
 		}
 		subject, body = mail.NotifyIntakeUpload(f.uploader, f.name, url, status == "skipped")

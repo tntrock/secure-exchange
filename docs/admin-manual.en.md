@@ -505,7 +505,7 @@ First verify the person's identity, then go to the "Users" page and click "Reset
 
 ## 7. Mandatory rules
 
-Administrators can set site-wide rules in the web UI that are enforced on all staff and external users. After logging in, click "Rules" at the top (visible to administrators only); there are 14 settings in five groups: Security, Sharing, Recipients, External uploads and Storage. They take effect as soon as you click "Save": the system re-reads the rules on every request, so no restart is needed. After saving, the page shows "Affected shares: N".
+Administrators can set site-wide rules in the web UI that are enforced on all staff and external users. After logging in, click "Rules" at the top (visible to administrators only); there are 16 settings in six groups: Security, Sharing, Recipients, External uploads, Storage and Forms. They take effect as soon as you click "Save": the system re-reads the rules on every request, so no restart is needed. After saving, the page shows "Affected shares: N".
 
 ### Settings overview
 
@@ -548,6 +548,15 @@ Administrators can set site-wide rules in the web UI that are enforced on all st
 | Storage quota per user (MiB) | `0` means unlimited. |
 | Retention (days) | `0` means no automatic cleanup; see "Automatic cleanup" below. |
 
+**Forms**
+
+| Setting | Description |
+|---|---|
+| Public forms | "Not allowed": staff can only create listed forms, and existing public form links stop working at once. "Allowed, without attachments" (default): public forms cannot have file questions; file questions on existing public forms stop taking files and are no longer required. "Allowed": public forms may have file questions. Listed forms can always have file questions. |
+| Maximum responses per form | 1 to 100000, default 1000. The response limit staff set cannot exceed it. |
+
+Form attachments are also bound by the "External uploads" extension and size limits, the "Allowed networks for external users" list and the storage quota (charged to the form owner), and are virus-scanned.
+
 Field limits: at most 200 domains each, 200 extensions and 100 networks. Domains and extensions are lowercased and de-duplicated automatically; extensions may contain only letters and digits. If the format is wrong, the page shows an error next to the field and the whole rule set is not saved.
 
 ### Effect on staff sharing options
@@ -585,6 +594,8 @@ When retention days is greater than 0, the system scans once an hour and deletes
 - and **all** shares and upload requests that reference it have ended (expired or revoked) for more than N days.
 
 Files that were never shared, and files uploaded directly by vendors and never shared, are **not** cleaned up. Cleanup is written to the audit log as `file.retention_delete` (`actor_type` is `system`). Cleanup cannot be undone, so confirm your backups before lowering the retention days.
+
+Retention also applies to form responses: once a form has been closed or past its closing date for more than N days, the system deletes all its responses and attachments (except attachments saved to a staff member's "My files") and writes `form.retention_delete` to the audit log. Unsent drafts older than 24 hours are removed with their attachments every hour, whatever the retention setting.
 
 ### Expired-data cleanup
 
@@ -714,12 +725,13 @@ Common event types:
 | Files | `file.upload`, `file.download`, `file.view`, `file.delete`, `file.scan` |
 | Shares | `share.create`, `share.revoke`, `share.recipient.add`, `share.recipient.revoke`, `share.otp.request`, `share.otp.verify` |
 | Upload requests | `request.create`, `request.revoke`, `request.otp.request`, `request.otp.verify` |
+| Forms | `form.create`, `form.update`, `form.copy`, `form.close`, `form.delete`, `form.otp.request`, `form.otp.verify`, `form.open` (a public form opened), `form.submit` (with the failing field name on a validation error, never the answers), `form.response.view` (`detail.admin` is `true` for an administrator's view), `form.response.delete`, `form.file.save`, `form.export`, `form.retention_delete` |
 | Users | `user.create`, `user.activate`, `user.disable`, `user.enable`, `user.role`, `user.totp_reset`, `user.reinvite` |
 | Vendors | `vendor.create`, `vendor.approve`, `vendor.reject`, `vendor.disable`, `vendor.enable`, `vendor.expiry`, `vendor.reinvite`, `vendor.activate` |
 | Tracing and audit | `trace.lookup`, `audit.export`, `audit.verify` |
 | Mandatory rules | `rules.update` (includes the rules before and after), `file.retention_delete` (automatic cleanup, `actor_type` is `system`) |
 
-`actor_type` indicates the type of actor: `user` (staff, administrators), `vendor`, `recipient` (share recipients; a vendor viewing a share is also recorded as this type), `uploader` (uploaders of upload requests), `system` (automatic system jobs, such as virus scanning).
+`actor_type` indicates the type of actor: `user` (staff, administrators), `vendor`, `recipient` (share recipients; a vendor viewing a share is also recorded as this type), `uploader` (uploaders of upload requests), `respondent` (form respondents; `public` on a public form), `system` (automatic system jobs, such as virus scanning).
 
 ### 11.1 Forwarding to a SIEM (syslog)
 

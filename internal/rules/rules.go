@@ -22,20 +22,22 @@ const (
 )
 
 type Rules struct {
-	ForceWatermark   bool           `json:"force_watermark"`
-	ForbidDownload   bool           `json:"forbid_download"`
-	ShareMaxDays     int            `json:"share_max_days"`     // 1..365
-	ShareDefaultDays int            `json:"share_default_days"` // 1..ShareMaxDays
-	MaxFileBytes     int64          `json:"max_file_bytes"`     // 0 = only the SX_MAX_FILE_SIZE cap
-	MaxShareBytes    int64          `json:"max_share_bytes"`    // 0 = unlimited
-	DomainBlock      []string       `json:"domain_block"`
-	DomainAllow      []string       `json:"domain_allow"`
-	ExternalIPAllow  []netip.Prefix `json:"external_ip_allow"`
-	UploadExts       []string       `json:"upload_exts"`      // lowercase, no dot; empty = any
-	UploadMaxBytes   int64          `json:"upload_max_bytes"` // 0 = unlimited
-	QuotaBytes       int64          `json:"quota_bytes"`      // 0 = unlimited
-	RetentionDays    int            `json:"retention_days"`   // 0 = never
-	ForceTOTP        bool           `json:"force_totp"`       // local staff and admins must enrol TOTP
+	ForceWatermark    bool           `json:"force_watermark"`
+	ForbidDownload    bool           `json:"forbid_download"`
+	ShareMaxDays      int            `json:"share_max_days"`     // 1..365
+	ShareDefaultDays  int            `json:"share_default_days"` // 1..ShareMaxDays
+	MaxFileBytes      int64          `json:"max_file_bytes"`     // 0 = only the SX_MAX_FILE_SIZE cap
+	MaxShareBytes     int64          `json:"max_share_bytes"`    // 0 = unlimited
+	DomainBlock       []string       `json:"domain_block"`
+	DomainAllow       []string       `json:"domain_allow"`
+	ExternalIPAllow   []netip.Prefix `json:"external_ip_allow"`
+	UploadExts        []string       `json:"upload_exts"`         // lowercase, no dot; empty = any
+	UploadMaxBytes    int64          `json:"upload_max_bytes"`    // 0 = unlimited
+	QuotaBytes        int64          `json:"quota_bytes"`         // 0 = unlimited
+	RetentionDays     int            `json:"retention_days"`      // 0 = never
+	ForceTOTP         bool           `json:"force_totp"`          // local staff and admins must enrol TOTP
+	FormsPublic       string         `json:"forms_public"`        // off, no_files (default) or on
+	FormsMaxResponses int            `json:"forms_max_responses"` // 1..100000 per form
 }
 
 // ValidationError names the offending JSON field and a machine-readable code (invalid, too_many, out_of_range).
@@ -61,7 +63,8 @@ func New(pool *pgxpool.Pool, hardMaxFile int64) *Service {
 func (s *Service) HardMaxFile() int64 { return s.hardMaxFile }
 
 const cols = `force_watermark, forbid_download, share_max_days, share_default_days, max_file_bytes, max_share_bytes,
-	domain_block, domain_allow, external_ip_allow, upload_exts, upload_max_bytes, quota_bytes, retention_days, force_totp`
+	domain_block, domain_allow, external_ip_allow, upload_exts, upload_max_bytes, quota_bytes, retention_days, force_totp,
+	forms_public, forms_max_responses`
 
 type queryRower interface {
 	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
@@ -71,7 +74,8 @@ func scan(ctx context.Context, q queryRower, suffix string) (Rules, error) {
 	var r Rules
 	err := q.QueryRow(ctx, `SELECT `+cols+` FROM site_rules WHERE id=1`+suffix).Scan(
 		&r.ForceWatermark, &r.ForbidDownload, &r.ShareMaxDays, &r.ShareDefaultDays, &r.MaxFileBytes, &r.MaxShareBytes,
-		&r.DomainBlock, &r.DomainAllow, &r.ExternalIPAllow, &r.UploadExts, &r.UploadMaxBytes, &r.QuotaBytes, &r.RetentionDays, &r.ForceTOTP)
+		&r.DomainBlock, &r.DomainAllow, &r.ExternalIPAllow, &r.UploadExts, &r.UploadMaxBytes, &r.QuotaBytes, &r.RetentionDays, &r.ForceTOTP,
+		&r.FormsPublic, &r.FormsMaxResponses)
 	return r, err
 }
 
@@ -107,9 +111,11 @@ func (s *Service) Update(ctx context.Context, tx pgx.Tx, r Rules) (Rules, error)
 	}
 	_, err = tx.Exec(ctx, `UPDATE site_rules SET force_watermark=$1, forbid_download=$2, share_max_days=$3, share_default_days=$4,
 		max_file_bytes=$5, max_share_bytes=$6, domain_block=$7, domain_allow=$8, external_ip_allow=$9, upload_exts=$10,
-		upload_max_bytes=$11, quota_bytes=$12, retention_days=$13, force_totp=$14, updated_at=now() WHERE id=1`,
+		upload_max_bytes=$11, quota_bytes=$12, retention_days=$13, force_totp=$14, forms_public=$15, forms_max_responses=$16,
+		updated_at=now() WHERE id=1`,
 		r.ForceWatermark, r.ForbidDownload, r.ShareMaxDays, r.ShareDefaultDays, r.MaxFileBytes, r.MaxShareBytes,
-		r.DomainBlock, r.DomainAllow, r.ExternalIPAllow, r.UploadExts, r.UploadMaxBytes, r.QuotaBytes, r.RetentionDays, r.ForceTOTP)
+		r.DomainBlock, r.DomainAllow, r.ExternalIPAllow, r.UploadExts, r.UploadMaxBytes, r.QuotaBytes, r.RetentionDays, r.ForceTOTP,
+		r.FormsPublic, r.FormsMaxResponses)
 	return before, err
 }
 
@@ -132,6 +138,19 @@ func (s *Service) normalise(r *Rules) error {
 	}
 	if r.QuotaBytes < 0 {
 		return bad("quota_bytes", "out_of_range")
+	}
+	switch r.FormsPublic {
+	case "":
+		r.FormsPublic = FormsPublicNoFiles // clients from before forms omit it
+	case FormsPublicOff, FormsPublicNoFiles, FormsPublicOn:
+	default:
+		return bad("forms_public", "invalid")
+	}
+	if r.FormsMaxResponses == 0 {
+		r.FormsMaxResponses = DefaultFormsMaxResponses
+	}
+	if r.FormsMaxResponses < 1 || r.FormsMaxResponses > MaxFormsResponses {
+		return bad("forms_max_responses", "out_of_range")
 	}
 	if r.RetentionDays < 0 || r.RetentionDays > 3650 {
 		return bad("retention_days", "out_of_range")
@@ -274,6 +293,19 @@ func canonPrefix(p netip.Prefix) netip.Prefix {
 
 // GetTx reads the stored rules inside tx (e.g. the normalised result of an Update not yet committed).
 func (s *Service) GetTx(ctx context.Context, tx pgx.Tx) (Rules, error) { return scan(ctx, tx, "") }
+
+// Values of Rules.FormsPublic: may staff create public (anyone-with-the-link) forms, and may those take attachments.
+const (
+	FormsPublicOff     = "off"
+	FormsPublicNoFiles = "no_files"
+	FormsPublicOn      = "on"
+)
+
+// DefaultFormsMaxResponses is the forms_max_responses a client that omits it gets; MaxFormsResponses is its ceiling.
+const (
+	DefaultFormsMaxResponses = 1000
+	MaxFormsResponses        = 100000
+)
 
 // MaxIPs is the list limit for the external IP allow list.
 const MaxIPs = maxIPs

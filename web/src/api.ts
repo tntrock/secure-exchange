@@ -60,6 +60,7 @@ export interface Rules {
   max_file_bytes: number; max_share_bytes: number; upload_max_bytes: number; quota_bytes: number;
   domain_block: string[]; domain_allow: string[]; upload_exts: string[]; external_ip_allow: string[];
   force_totp: boolean;
+  forms_public: "off" | "no_files" | "on"; forms_max_responses: number;
 }
 
 export interface TraceHit {
@@ -82,6 +83,37 @@ export interface AuditRow {
 export type AuditQuery = { since?: string; until?: string; actor?: string; action?: string; target?: string; before?: number };
 export interface ForwardingStatus { enabled: boolean; pending: number; last_ok_at: string | null; failing_since: string | null; last_error: string; alert: boolean }
 export interface NotifyPrefs { first_open: boolean; download: boolean; upload: boolean }
+
+export type FieldType = "short_text" | "long_text" | "single_choice" | "multi_choice" | "number" | "date" | "email" | "file";
+export interface FormField {
+  id?: string; type: FieldType; label: string; help: string; required: boolean;
+  options?: string[]; max_len?: number; min?: string | null; max?: string | null; max_files?: number; max_bytes?: number; exts?: string[];
+}
+export type FormMode = "listed" | "public";
+export type FormNotify = "each" | "daily" | "off";
+export interface FormSummary {
+  id: string; title: string; mode: FormMode; created_at: string; expires_at: string; closed: boolean; expired: boolean;
+  response_count: number; max_responses: number; respondent_count: number; owner_email?: string;
+}
+export interface FormDetailInfo extends FormSummary {
+  url: string; description: string; fields: (FormField & { id: string })[]; notify: FormNotify; updated_at: string;
+  respondents: { id: string; email: string; first_opened_at: string | null; submitted_at: string | null }[];
+}
+export interface FormReq {
+  title: string; description: string; mode: FormMode; emails: string[]; fields: FormField[];
+  expires_at: string; max_responses: number; notify: FormNotify;
+}
+export interface FormAttachment { id: string; field: string; name: string; size: number; scan_status: ScanStatus; saved: boolean; deleted: boolean }
+export interface FormResponseRow { id: string; submitted_at: string; respondent: string; ip: string; attachments: FormAttachment[] }
+export type FormAnswer = { t?: string; c?: string[]; f?: string[] };
+export interface FormResponseDetail extends FormResponseRow { answers: Record<string, FormAnswer> }
+export interface FormFieldSummary { id: string; answered: number; counts?: Record<string, number>; min?: string; max?: string; mean?: string }
+export interface PublicField {
+  id: string; type: FieldType; label: string; help: string; required: boolean; options?: string[]; max_len?: number;
+  min?: string | null; max?: string | null; max_files?: number; max_bytes?: number; exts?: string[]; disabled?: boolean;
+}
+export interface FormLanding { title: string; description: string; mode: FormMode; owner_name: string; expires_at: string; fields: PublicField[] }
+export interface FormSession { submitted: boolean; listed: boolean; files: FormAttachment[] }
 
 export class ApiError extends Error {
   status: number;
@@ -188,6 +220,28 @@ export const api = {
   shareAudit: (id: string, admin: boolean) => call<{ entries: AuditRow[] }>("GET", `/api/${admin ? "admin/" : ""}shares/${encodeURIComponent(id)}/audit`),
   getNotifyPrefs: () => call<NotifyPrefs>("GET", "/api/me/notifications"),
   putNotifyPrefs: (p: NotifyPrefs) => call<void>("PUT", "/api/me/notifications", p),
+  forms: () => call<FormSummary[]>("GET", "/api/forms"),
+  form: (id: string, admin = false) => call<FormDetailInfo>("GET", `/api/${admin ? "admin/" : ""}forms/${id}`),
+  createForm: (r: FormReq) => call<FormDetailInfo>("POST", "/api/forms", r),
+  updateForm: (id: string, r: FormReq) => call<FormDetailInfo>("PUT", `/api/forms/${id}`, r),
+  deleteForm: (id: string) => call<void>("DELETE", `/api/forms/${id}`),
+  closeForm: (id: string, admin = false) => call<void>("POST", `/api/${admin ? "admin/" : ""}forms/${id}/close`),
+  copyForm: (id: string, suffix: string) => call<FormDetailInfo>("POST", `/api/forms/${id}/copy`, { suffix }),
+  formResponses: (id: string, admin = false) => call<FormResponseRow[]>("GET", `/api/${admin ? "admin/" : ""}forms/${id}/responses`),
+  formResponse: (id: string, rid: string, admin = false) => call<FormResponseDetail>("GET", `/api/${admin ? "admin/" : ""}forms/${id}/responses/${rid}`),
+  deleteFormResponse: (id: string, rid: string) => call<void>("DELETE", `/api/forms/${id}/responses/${rid}`),
+  saveFormFile: (id: string, rid: string, fid: string) => call<void>("POST", `/api/forms/${id}/responses/${rid}/files/${fid}/save`),
+  formSummary: (id: string, admin = false) => call<{ responses: number; fields: FormFieldSummary[] }>("GET", `/api/${admin ? "admin/" : ""}forms/${id}/summary`),
+  formExportURL: (id: string, admin = false) => `/api/${admin ? "admin/" : ""}forms/${id}/export`,
+  adminForms: (q: string, offset: number) => call<FormSummary[]>("GET", `/api/admin/forms?q=${encodeURIComponent(q)}&offset=${offset}`),
+  fillLanding: (tk: string) => call<FormLanding>("GET", `/api/f/${encodeURIComponent(tk)}`),
+  fillCode: (tk: string, email: string) => call<{ sent: boolean }>("POST", `/api/f/${encodeURIComponent(tk)}/code`, { email }),
+  fillVerify: (tk: string, email: string, code: string) => call<FormSession>("POST", `/api/f/${encodeURIComponent(tk)}/verify`, { email, code }),
+  fillOpen: (tk: string) => call<FormSession>("POST", `/api/f/${encodeURIComponent(tk)}/open`),
+  fillSession: (tk: string) => call<FormSession>("GET", `/api/f/${encodeURIComponent(tk)}/session`),
+  fillRemoveFile: (tk: string, fid: string) => call<void>("DELETE", `/api/f/${encodeURIComponent(tk)}/files/${fid}`),
+  fillSubmit: (tk: string, answers: Record<string, string | string[]>, website: string) => call<{ ok: boolean }>("POST", `/api/f/${encodeURIComponent(tk)}/submit`, { answers, website }),
+  fillLogout: (tk: string) => call<void>("POST", `/api/f/${encodeURIComponent(tk)}/logout`),
 };
 
 

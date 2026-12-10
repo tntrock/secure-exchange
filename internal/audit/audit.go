@@ -64,6 +64,21 @@ const (
 
 	ActRulesUpdate     = "rules.update"
 	ActRetentionDelete = "file.retention_delete"
+
+	ActFormCreate         = "form.create"
+	ActFormUpdate         = "form.update"
+	ActFormClose          = "form.close"
+	ActFormDelete         = "form.delete"
+	ActFormCopy           = "form.copy"
+	ActFormOTPRequest     = "form.otp.request"
+	ActFormOTPVerify      = "form.otp.verify"
+	ActFormOpen           = "form.open"
+	ActFormSubmit         = "form.submit"
+	ActFormResponseView   = "form.response.view"
+	ActFormResponseDelete = "form.response.delete"
+	ActFormFileSave       = "form.file.save"
+	ActFormExport         = "form.export"
+	ActFormRetention      = "form.retention_delete"
 )
 
 const lockKey = 7461

@@ -1,6 +1,7 @@
 :root { color-scheme: light dark; font-family: system-ui, sans-serif; }
 body { margin: 0; }
-header { display: flex; gap: .75rem; align-items: center; padding: .75rem 1rem; border-bottom: 1px solid #8884; }
+header { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; padding: .75rem 1rem; border-bottom: 1px solid #8884; }
+header > * { white-space: nowrap; }
 .spacer { flex: 1; }
 main { max-width: 60rem; margin: 1rem auto; padding: 0 1rem; }
 form { display: grid; gap: .75rem; max-width: 22rem; }

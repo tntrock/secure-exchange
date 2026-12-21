@@ -33,6 +33,7 @@ export default function Settings() {
           {saved && <p role="status">{t("settings.saved")}</p>}
         </>
       )}
+      <p><Link to="/settings/tokens">{t("settings.tokens")}</Link></p>
       {external === false && <p><Link to="/settings/totp">{t("settings.totp")}</Link></p>}
     </>
   );

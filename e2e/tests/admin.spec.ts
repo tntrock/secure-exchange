@@ -80,6 +80,34 @@ test.describe("site rules", () => {
     await expect(li).toContainText("No");
     await expect(li).toContainText("Changed by an administrator rule");
   });
+
+  test("API tokens: off by default; allowed, one works for its permissions only until it is deleted", async ({ staff, adminPage, playwright, extraHTTPHeaders }) => {
+    const owner = await staff("scripter");
+    await owner.page.goto("/settings/tokens");
+    await expect(owner.page.getByText("The administrator has not turned on API tokens.")).toBeVisible();
+
+    await adminPage.goto("/admin/rules");
+    await adminPage.getByLabel(/^Longest life of personal API tokens/).fill("30");
+    await adminPage.getByRole("button", { name: "Save" }).click();
+    await expect(adminPage.getByText("Saved.")).toBeVisible();
+
+    await owner.page.reload();
+    await owner.page.getByLabel("Name").fill("nightly");
+    await owner.page.getByLabel(/files:read/).check();
+    await owner.page.getByRole("button", { name: "Create token" }).click();
+    const token = await owner.page.getByLabel("New token").inputValue();
+    expect(token).toMatch(/^sxp_/);
+
+    const script = await playwright.request.newContext({ baseURL: BASE_URL, ignoreHTTPSErrors: true, extraHTTPHeaders: { ...extraHTTPHeaders, Authorization: `Bearer ${token}` } });
+    expect((await script.get("/api/files")).status()).toBe(200);
+    expect((await script.get("/api/shares")).status()).toBe(403);
+    expect((await script.get("/api/me/tokens")).status()).toBe(401);
+    owner.page.once("dialog", (d) => d.accept());
+    await row(owner.page, "nightly").getByRole("button", { name: "Delete" }).click();
+    await expect(row(owner.page, "nightly")).toHaveCount(0);
+    expect((await script.get("/api/files")).status()).toBe(401);
+    await script.dispose();
+  });
 });
 
 test("users: invite a staff user, then disable an active one", async ({ adminPage, staff, uniqueEmail }) => {

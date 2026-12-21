@@ -69,8 +69,9 @@ func (s *Sessions) Revoke(ctx context.Context, token string) error {
 	return err
 }
 
+// RevokeAllForUser ends every way userID is signed in: sessions and API tokens.
 func (s *Sessions) RevokeAllForUser(ctx context.Context, userID uuid.UUID) error {
-	_, err := s.pool.Exec(ctx, `DELETE FROM sessions WHERE user_id=$1`, userID)
+	_, err := s.pool.Exec(ctx, `WITH t AS (DELETE FROM api_tokens WHERE user_id = $1) DELETE FROM sessions WHERE user_id = $1`, userID)
 	return err
 }
 

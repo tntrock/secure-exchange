@@ -236,6 +236,26 @@
 
 發現病毒與掃描錯誤的通知信**一律寄出**，無法關閉。設定頁也有「雙因素驗證」的連結。
 
+### API token 與 sxcli 命令列工具
+
+如果管理員已開放，你可以讓程式（例如每晚備份）以你的身分上傳、下載或分享檔案，不必把密碼交給程式。
+
+1. 到「設定 → API token」，輸入名稱、勾選需要的權限與有效天數，按「建立 token」。
+2. 立即複製 token（`sxp_` 開頭），之後不會再顯示。系統會寄信通知你；如果不是你建立的，請立即刪除並通知管理員。
+3. 不再使用時在同一頁刪除，使用它的程式會立即失效。頁面也會顯示每個 token 最後使用的時間與 IP。
+
+`sxcli` 可從 [Releases](https://github.com/tntrock/secure-exchange/releases) 下載（Windows、macOS、Linux），或用 `go install github.com/tntrock/secure-exchange/cmd/sxcli@latest` 安裝：
+
+```sh
+sxcli login https://files.example.com        # 貼上 token；存在只有你能讀取的設定檔
+sxcli upload report.pdf                      # 斷線會自動續傳，完成後印出檔案 ID
+sxcli download report.pdf                    # 下載並核對 SHA-256
+sxcli share -to bob@example.com -days 3 report.pdf
+sxcli help                                   # 全部指令
+```
+
+在排程或 CI 中可改用環境變數 `SXCLI_URL` 與 `SXCLI_TOKEN`。其他程式可直接呼叫 API，附上標頭 `Authorization: Bearer sxp_…`。
+
 ## 5. 上傳請求：向外部人員收檔案
 
 上傳請求讓沒有帳號的人把檔案傳給你，例如請客戶提供文件。

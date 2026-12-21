@@ -17,6 +17,7 @@ const grace = "24 hours"
 // stmts are the DELETEs, keyed by the table name reported in Once's result.
 var stmts = []struct{ table, sql string }{
 	{"sessions", `DELETE FROM sessions WHERE expires_at < now() - interval '` + grace + `'`},
+	{"api_tokens", `DELETE FROM api_tokens WHERE expires_at < now() - interval '` + grace + `'`},
 	{"share_sessions", `DELETE FROM share_sessions WHERE expires_at < now() - interval '` + grace + `'`},
 	{"request_sessions", `DELETE FROM request_sessions WHERE expires_at < now() - interval '` + grace + `'`},
 	{"form_sessions", `DELETE FROM form_sessions WHERE expires_at < now() - interval '` + grace + `'`},

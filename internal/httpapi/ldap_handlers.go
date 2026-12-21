@@ -85,25 +85,40 @@ func (s *server) ldapLogin(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]bool{"mfa_required": false, "totp_setup_required": false})
 }
 
-// recheck re-reads an LDAP user from the directory once every LDAPRecheck per session and returns the
-// refreshed user. Any failure ends the session (fail closed) and returns nil.
-func (s *server) recheck(r *http.Request, token string, u *auth.User) *auth.User {
+// credential is what signed a request in, as the periodic directory re-check needs it: a session or an API token.
+type credential struct {
+	claim func(ctx context.Context, every time.Duration) (bool, error) // win the re-check when one is due
+	end   func(reason string, all bool)                                // stop trusting it (or all of the user's)
+}
+
+func (s *server) sessionCredential(r *http.Request, token string, u *auth.User) credential {
+	return credential{
+		claim: func(ctx context.Context, every time.Duration) (bool, error) {
+			return s.Sessions.ClaimCheck(ctx, token, every)
+		},
+		end: func(reason string, all bool) { s.endSession(r, token, u, reason, all) },
+	}
+}
+
+// recheck re-reads an LDAP user from the directory once every LDAPRecheck per credential and returns the
+// refreshed user. Any failure ends the credential (fail closed) and returns nil.
+func (s *server) recheck(r *http.Request, c credential, u *auth.User) *auth.User {
 	// a failed claim re-checks anyway rather than skip it
-	if claimed, err := s.Sessions.ClaimCheck(r.Context(), token, s.LDAPRecheck); err == nil && !claimed {
+	if claimed, err := c.claim(r.Context(), s.LDAPRecheck); err == nil && !claimed {
 		return u
 	}
 	if s.LDAP == nil { // LDAP turned off since the login
-		s.endSession(r, token, u, "ldap_unavailable", false)
+		c.end("ldap_unavailable", false)
 		return nil
 	}
 	id, err := s.LDAP.Lookup(r.Context(), u.ExternalID)
 	if errors.Is(err, ldapauth.ErrGone) {
-		s.endSession(r, token, u, "ldap_gone", true)
+		c.end("ldap_gone", true)
 		return nil
 	}
 	if err != nil {
 		slog.Warn("ldap recheck", "err", err)
-		s.endSession(r, token, u, "ldap_unavailable", false)
+		c.end("ldap_unavailable", false)
 		return nil
 	}
 	// a lookup may lack attributes the login had; keep what is stored
@@ -116,7 +131,7 @@ func (s *server) recheck(r *http.Request, token string, u *auth.User) *auth.User
 	nu, prevRole, err := s.Users.UpsertExternal(r.Context(), "ldap", u.ExternalID, id.Email, id.Name, id.Admin)
 	if err != nil {
 		slog.Error("ldap recheck update", "err", err)
-		s.endSession(r, token, u, "ldap_error", false)
+		c.end("ldap_error", false)
 		return nil
 	}
 	if prevRole != "" && prevRole != nu.Role {

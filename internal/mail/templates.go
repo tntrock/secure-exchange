@@ -51,6 +51,15 @@ func NotifyFirstOpen(recipient, shareURL string) (string, string) {
 			fmt.Sprintf("%s opened your share for the first time:\n%s", recipient, shareURL)
 }
 
+// TokenCreated tells a user that an API token now acts for them. name is the user's own text.
+func TokenCreated(name, scopes string, expires time.Time, manageURL string) (string, string) {
+	at := expires.UTC().Format("2006-01-02 15:04 UTC")
+	return subject("您的帳號新增了 API token", "An API token was created for your account"),
+		fmt.Sprintf("名稱：%s\n權限：%s\n到期：%s\n\n如果不是您本人建立的，請立即刪除並通知管理員：\n%s", name, scopes, at, manageURL) +
+			sep +
+			fmt.Sprintf("Name: %s\nPermissions: %s\nExpires: %s\n\nIf you did not create it, delete it now and tell your administrator:\n%s", name, scopes, at, manageURL)
+}
+
 func NotifyDownload(recipient, fileName, shareURL string) (string, string) {
 	return subject("收件人已下載檔案", "A recipient downloaded a file"),
 		fmt.Sprintf("%s 已下載檔案「%s」：\n%s", recipient, fileName, shareURL) +

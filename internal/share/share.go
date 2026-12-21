@@ -247,7 +247,6 @@ func (s *Service) Create(ctx context.Context, owner *auth.User, in CreateInput) 
 	if in.ExpiresAt.IsZero() {
 		return nil, invalid("expires_at", "required")
 	}
-	now := s.now()
 	rl, err := s.rules.Get(ctx)
 	if err != nil {
 		return nil, err
@@ -258,11 +257,8 @@ func (s *Service) Create(ctx context.Context, owner *auth.User, in CreateInput) 
 	if !in.Watermark && rl.ForceWatermark {
 		return nil, invalid("watermark", "locked")
 	}
-	if in.ExpiresAt.Before(now.Add(time.Hour)) || in.ExpiresAt.After(now.AddDate(0, 0, rl.ShareMaxDays)) {
-		return nil, invalid("expires_at", "out_of_range")
-	}
-	if in.MaxViews != nil && (*in.MaxViews < 1 || *in.MaxViews > maxViewsCap) {
-		return nil, invalid("max_views", "out_of_range")
+	if err := s.checkLimits(in.ExpiresAt, in.MaxViews, rl); err != nil {
+		return nil, err
 	}
 	ips, err := parseIPs(in.IPAllow)
 	if err != nil {
@@ -289,43 +285,8 @@ func (s *Service) Create(ctx context.Context, owner *auth.User, in CreateInput) 
 		return nil, err
 	}
 	defer tx.Rollback(ctx)
-	var n int
-	if err := tx.QueryRow(ctx, `SELECT count(*) FROM (SELECT id FROM files WHERE id = ANY($1) AND owner_id = $2 AND deleted_at IS NULL FOR SHARE) f`, fileIDs, owner.ID).Scan(&n); err != nil {
+	if err := checkFiles(ctx, tx, owner.ID, fileIDs, fileIDs, in.AllowDownload, rl); err != nil {
 		return nil, err
-	}
-	if n != len(fileIDs) {
-		return nil, invalid("file_ids", "not_found")
-	}
-	if rl.MaxShareBytes > 0 {
-		var total int64
-		if err := tx.QueryRow(ctx, `SELECT coalesce(sum(size),0)::bigint FROM files WHERE id = ANY($1)`, fileIDs).Scan(&total); err != nil {
-			return nil, err
-		}
-		if total > rl.MaxShareBytes {
-			return nil, invalid("file_ids", "too_large")
-		}
-	}
-	var unscanned int
-	if err := tx.QueryRow(ctx, `SELECT count(*) FROM files WHERE id = ANY($1) AND scan_status NOT IN ('none','clean','skipped')`, fileIDs).Scan(&unscanned); err != nil {
-		return nil, err
-	}
-	if unscanned > 0 {
-		return nil, invalid("file_ids", "not_scanned")
-	}
-	if !in.AllowDownload {
-		// missing preview row counts as pending
-		var pending, bad int
-		if err := tx.QueryRow(ctx, `SELECT count(*) FILTER (WHERE p.status IS NULL OR p.status = 'pending'),
-				count(*) FILTER (WHERE p.status IN ('failed','unsupported','too_large'))
-			FROM unnest($1::uuid[]) u(id) LEFT JOIN file_previews p ON p.file_id = u.id`, fileIDs).Scan(&pending, &bad); err != nil {
-			return nil, err
-		}
-		if bad > 0 {
-			return nil, invalid("file_ids", "not_previewable")
-		}
-		if pending > 0 {
-			return nil, invalid("file_ids", "preview_pending")
-		}
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO shares (id, owner_id, token_hash, token_sealed, message, allow_download, watermark, expires_at, max_views, ip_allow)
 		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`, id, owner.ID, hash[:], sealed, in.Message, in.AllowDownload, in.Watermark, in.ExpiresAt, in.MaxViews, ips); err != nil {
@@ -341,6 +302,64 @@ func (s *Service) Create(ctx context.Context, owner *auth.User, in CreateInput) 
 		return nil, err
 	}
 	return s.Get(ctx, owner.ID, id)
+}
+
+// checkLimits validates an expiry and a view cap against the rules.
+func (s *Service) checkLimits(expires time.Time, maxViews *int, rl rules.Rules) error {
+	now := s.now()
+	if expires.Before(now.Add(time.Hour)) || expires.After(now.AddDate(0, 0, rl.ShareMaxDays)) {
+		return invalid("expires_at", "out_of_range")
+	}
+	if maxViews != nil && (*maxViews < 1 || *maxViews > maxViewsCap) {
+		return invalid("max_views", "out_of_range")
+	}
+	return nil
+}
+
+// checkFiles verifies in tx that the files in add may go on a share of owner whose complete set will be all:
+// live files of the owner, scanned, previewable for a view-only share, and all within the share size rule.
+// The rows of add are locked FOR SHARE, so none is deleted before the caller commits.
+func checkFiles(ctx context.Context, tx pgx.Tx, owner uuid.UUID, add, all []uuid.UUID, allowDownload bool, rl rules.Rules) error {
+	var n int
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM (SELECT id FROM files WHERE id = ANY($1) AND owner_id = $2 AND deleted_at IS NULL FOR SHARE) f`, add, owner).Scan(&n); err != nil {
+		return err
+	}
+	if n != len(add) {
+		return invalid("file_ids", "not_found")
+	}
+	if rl.MaxShareBytes > 0 {
+		var total int64
+		if err := tx.QueryRow(ctx, `SELECT coalesce(sum(size),0)::bigint FROM files WHERE id = ANY($1) AND deleted_at IS NULL`, all).Scan(&total); err != nil {
+			return err
+		}
+		if total > rl.MaxShareBytes {
+			return invalid("file_ids", "too_large")
+		}
+	}
+	var unscanned int
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM files WHERE id = ANY($1) AND scan_status NOT IN ('none','clean','skipped')`, add).Scan(&unscanned); err != nil {
+		return err
+	}
+	if unscanned > 0 {
+		return invalid("file_ids", "not_scanned")
+	}
+	if allowDownload {
+		return nil
+	}
+	// missing preview row counts as pending
+	var pending, bad int
+	if err := tx.QueryRow(ctx, `SELECT count(*) FILTER (WHERE p.status IS NULL OR p.status = 'pending'),
+			count(*) FILTER (WHERE p.status IN ('failed','unsupported','too_large'))
+		FROM unnest($1::uuid[]) u(id) LEFT JOIN file_previews p ON p.file_id = u.id`, add).Scan(&pending, &bad); err != nil {
+		return err
+	}
+	if bad > 0 {
+		return invalid("file_ids", "not_previewable")
+	}
+	if pending > 0 {
+		return invalid("file_ids", "preview_pending")
+	}
+	return nil
 }
 
 func senderName(u *auth.User) string {

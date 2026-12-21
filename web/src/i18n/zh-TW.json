@@ -107,7 +107,7 @@
     "fileList": "檔案", "deleted": "（已刪除）", "recipientList": "收件人", "email": "Email", "firstOpened": "首次開啟",
     "lastAccess": "最後存取", "never": "—", "revoke": "撤銷", "revokeShare": "撤銷整個分享",
     "confirmRevoke": "確定撤銷此分享？所有收件人將失去存取權。", "confirmRevokeRecipient": "確定撤銷 {{email}}？",
-    "addRecipients": "新增收件人", "vendorBadge": "廠商", "add": "新增", "back": "返回分享列表",
+    "addRecipients": "新增收件人", "vendorBadge": "廠商", "add": "新增", "back": "返回分享列表", "edit": {"open": "修改", "title": "修改分享", "note": "連結與收件人不變。收件人下次載入頁面時就會看到變更，系統不會另外寄信。", "save": "儲存變更", "failed": "無法儲存變更", "expired": "此分享已過期，請先延長有效期限再修改", "unmarkable": "管理員不允許以浮水印方式開放下載新加入的檔案", "viewsSpent": "此分享已被檢視 {{count}} 次，套用這個上限後收件人將無法再開啟"},
     "error": {
       "generic": "無法建立分享，請檢查表單",
       "expired": "此分享已過期，無法再新增收件人",

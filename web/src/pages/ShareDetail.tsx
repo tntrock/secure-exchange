@@ -5,6 +5,7 @@ import { api, ApiError, fmtDate, fmtSize, type ShareDetailInfo } from "../api";
 import VendorPicker from "../components/VendorPicker";
 import Viewer from "../components/Viewer";
 import ShareAudit from "../components/ShareAudit";
+import ShareEdit from "../components/ShareEdit";
 
 export default function ShareDetail({ admin = false }: { admin?: boolean }) {
   const { id = "" } = useParams();
@@ -14,6 +15,7 @@ export default function ShareDetail({ admin = false }: { admin?: boolean }) {
   const [emails, setEmails] = useState("");
   const [vendorIds, setVendorIds] = useState<string[]>([]);
   const [viewing, setViewing] = useState("");
+  const [editing, setEditing] = useState(false);
 
   const refresh = useCallback(() => {
     (admin ? api.adminShare(id) : api.share(id)).then(setD, () => setErr(t("app.error")));
@@ -55,9 +57,11 @@ export default function ShareDetail({ admin = false }: { admin?: boolean }) {
         <li>{t("share.ipAllow")}: {d.ip_allow.length ? d.ip_allow.join(", ") : t("share.none")}</li>
         {d.message && <li>{t("share.message")}: {d.message}</li>}
       </ul>
+      {!admin && !d.revoked && !editing && <><button onClick={() => setEditing(true)}>{t("share.edit.open")}</button>{" "}</>}
       {!d.revoked && (
         <button onClick={() => confirm(t("share.confirmRevoke")) && run(admin ? api.adminRevokeShare(id) : api.revokeShare(id))}>{t("share.revokeShare")}</button>
       )}
+      {editing && !d.revoked && <ShareEdit share={d} onCancel={() => setEditing(false)} onSaved={() => { setEditing(false); refresh(); }} />}
       <h2>{t("share.fileList")}</h2>
       <ul>
         {d.files.map((f) => (

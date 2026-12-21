@@ -117,6 +117,7 @@ func (s *server) routes() *http.ServeMux {
 	mux.Handle("POST /api/shares", s.requireUser(s.createShare))
 	mux.Handle("GET /api/shares", s.requireUser(s.listShares))
 	mux.Handle("GET /api/shares/{id}", s.requireUser(s.getShare))
+	mux.Handle("PUT /api/shares/{id}", s.requireUser(s.updateShare))
 	mux.Handle("POST /api/shares/{id}/revoke", s.requireUser(s.revokeShare))
 	mux.Handle("POST /api/shares/{id}/recipients", s.requireUser(s.addRecipients))
 	mux.Handle("POST /api/shares/{id}/recipients/{rid}/revoke", s.requireUser(s.revokeRecipient))

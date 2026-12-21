@@ -4,6 +4,7 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import i18n from "../../i18n";
+import { daysFromNow } from "../../expiry";
 import Forms from "./Forms";
 import FormEdit from "./FormEdit";
 import FormDetail from "./FormDetail";
@@ -54,7 +55,7 @@ test("list: empty and error", async () => {
   expect((await screen.findByRole("alert")).textContent).toBe(i18n.t("app.error"));
 });
 
-const rules = { forms_public: "no_files", forms_max_responses: 1000 };
+const rules = { forms_public: "no_files", forms_max_responses: 1000, share_max_days: 30 };
 
 function renderEdit(path: string, fetchImpl: (url: string, init?: RequestInit) => Promise<Response>) {
   const f = vi.fn(fetchImpl);
@@ -112,6 +113,21 @@ test("public mode hides emails and disables file questions under no_files", asyn
   await waitFor(() => expect(opt.disabled).toBe(true));
 });
 
+test("the closing date follows the site limit", async () => {
+  const f = renderEdit("/forms/new", async (url, init) => {
+    if (url === "/api/rules") return json(200, { ...rules, share_max_days: 90 });
+    return init?.method === "POST" ? json(201, detail) : json(404, {});
+  });
+  const day = (await screen.findByLabelText(i18n.t("forms.expiresOn"))) as HTMLInputElement;
+  await waitFor(() => expect(day.max).toBe(daysFromNow(90)));
+  expect(day.value).toBe(daysFromNow(14));
+  fireEvent.change(day, { target: { value: daysFromNow(60) } });
+  fireEvent.click(screen.getByText(i18n.t("forms.create")));
+  await screen.findByText("detail page");
+  const body = JSON.parse(f.mock.calls.find(([, i]) => i?.method === "POST")![1]!.body as string);
+  expect(new Date(body.expires_at).getTime()).toBeGreaterThan(Date.now() + 59 * 864e5);
+});
+
 test("field validation errors show under the question", async () => {
   renderEdit("/forms/new", async (url, init) => {
     if (url === "/api/rules") return json(200, { ...rules, forms_public: "off" });
@@ -148,6 +164,7 @@ test("edits an existing form; questions locked once answered", async () => {
   expect((screen.getByLabelText(i18n.t("forms.titleLabel")) as HTMLInputElement).value).toBe(XSS);
   expect(screen.getByText(i18n.t("forms.existing", { list: "bob@x.com, amy@x.com" }))).toBeTruthy();
   expect(screen.queryByText(i18n.t("forms.addField"))).toBeNull();
+  fireEvent.change(screen.getByLabelText(i18n.t("forms.expiresOn")), { target: { value: daysFromNow(5) } });
   fireEvent.change(screen.getByLabelText(i18n.t("forms.addEmails")), { target: { value: "new@x.com" } });
   fireEvent.click(screen.getByText(i18n.t("forms.save")));
   await screen.findByText("detail page");

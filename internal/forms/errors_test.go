@@ -12,6 +12,7 @@ import (
 
 	"github.com/tntrock/secure-exchange/internal/audit"
 	"github.com/tntrock/secure-exchange/internal/auth"
+	"github.com/tntrock/secure-exchange/internal/otp"
 )
 
 // Every service method reports a database failure instead of panicking or half-succeeding.
@@ -80,7 +81,7 @@ func TestCodeLimitsAndExpiry(t *testing.T) {
 	if sent, err := e.svc.RequestCode(ctx, token, "not an email"); err != nil || sent {
 		t.Fatal(sent, err)
 	}
-	for i := range otpsPerHour {
+	for i := range otp.PerHour {
 		if sent, err := e.svc.RequestCode(ctx, token, "bob@x.com"); err != nil || !sent {
 			t.Fatal(i, sent, err)
 		}
@@ -91,7 +92,7 @@ func TestCodeLimitsAndExpiry(t *testing.T) {
 	if _, _, err := e.svc.VerifyCode(ctx, token, "nope", "1", ip, "ua"); !errors.Is(err, ErrBadCode) {
 		t.Fatal(err)
 	}
-	for range otpAttempts {
+	for range otp.Attempts {
 		if _, _, err := e.svc.VerifyCode(ctx, token, "bob@x.com", "999999x", ip, "ua"); !errors.Is(err, ErrBadCode) {
 			t.Fatal(err)
 		}

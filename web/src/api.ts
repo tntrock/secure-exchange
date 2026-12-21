@@ -163,6 +163,7 @@ export const api = {
   createShare: (r: ShareReq) => call<{ id: string }>("POST", "/api/shares", r),
   shares: () => call<ShareSummary[]>("GET", "/api/shares"),
   share: (id: string) => call<ShareDetailInfo>("GET", `/api/shares/${id}`),
+  updateShare: (id: string, r: Pick<ShareReq, "file_ids" | "expires_at" | "max_views">) => call<ShareDetailInfo>("PUT", `/api/shares/${id}`, r),
   revokeShare: (id: string) => call<void>("POST", `/api/shares/${id}/revoke`),
   addRecipients: (id: string, emails: string[], vendor_ids: string[] = []) => call<Recipient[]>("POST", `/api/shares/${id}/recipients`, { emails, vendor_ids }),
   revokeRecipient: (id: string, rid: string) => call<void>("POST", `/api/shares/${id}/recipients/${rid}/revoke`),

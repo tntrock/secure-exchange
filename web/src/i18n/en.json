@@ -109,7 +109,7 @@
     "fileList": "Files", "deleted": "(deleted)", "recipientList": "Recipients", "email": "Email", "firstOpened": "First opened",
     "lastAccess": "Last access", "never": "—", "revoke": "Revoke", "revokeShare": "Revoke entire share",
     "confirmRevoke": "Revoke this share? All recipients will lose access.", "confirmRevokeRecipient": "Revoke {{email}}?",
-    "addRecipients": "Add recipients", "vendorBadge": "Vendor", "add": "Add", "back": "Back to shares",
+    "addRecipients": "Add recipients", "vendorBadge": "Vendor", "add": "Add", "back": "Back to shares", "edit": {"open": "Edit", "title": "Edit share", "note": "The link and the recipients stay the same. Recipients see the change the next time they load the page; they are not emailed.", "save": "Save changes", "failed": "Could not save the changes", "expired": "This share has expired; set a later expiry to change it", "unmarkable": "The administrator blocks sharing one of the added files for download with a watermark", "viewsSpent": "The share has already been viewed {{count}} times, so recipients can no longer open it with this limit"},
     "error": {
       "generic": "Could not create the share, please check the form",
       "expired": "This share has expired; recipients can no longer be added",

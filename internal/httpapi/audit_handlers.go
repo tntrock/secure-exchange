@@ -7,11 +7,11 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/tntrock/secure-exchange/internal/audit"
 	"github.com/tntrock/secure-exchange/internal/auth"
+	"github.com/tntrock/secure-exchange/internal/forms"
 	"github.com/tntrock/secure-exchange/internal/syslogfwd"
 )
 
@@ -77,10 +77,7 @@ func (s *server) auditList(w http.ResponseWriter, r *http.Request) {
 
 // csvCell neutralises spreadsheet formulas.
 func csvCell(s string) string {
-	if s != "" && strings.IndexByte("=+-@\t\r", s[0]) >= 0 {
-		return "'" + s
-	}
-	return s
+	return forms.SafeCell(s)
 }
 
 func (s *server) auditExport(w http.ResponseWriter, r *http.Request) {

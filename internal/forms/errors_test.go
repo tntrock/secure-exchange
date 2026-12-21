@@ -97,7 +97,7 @@ func TestCodeLimitsAndExpiry(t *testing.T) {
 		}
 	}
 	// the latest code is spent after five wrong tries, even with the right digits
-	if _, _, err := e.svc.VerifyCode(ctx, token, "bob@x.com", "000000", ip, "ua"); !errors.Is(err, ErrBadCode) {
+	if _, _, err := e.svc.VerifyCode(ctx, token, "bob@x.com", e.lastCode(t), ip, "ua"); !errors.Is(err, ErrBadCode) {
 		t.Fatal(err)
 	}
 	// a session expires with the form, and is unauthorized once its own time is up

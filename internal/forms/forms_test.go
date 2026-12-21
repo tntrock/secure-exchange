@@ -125,6 +125,17 @@ func (e *env) newForm(t *testing.T, mode string, mod func(*Input)) (*Form, strin
 	return f, m[1]
 }
 
+// lastCode returns the code in the newest mail.
+func (e *env) lastCode(t *testing.T) string {
+	t.Helper()
+	msgs := mailtest.Messages(t, e.pool, e.keys)
+	m := codeRE.FindStringSubmatch(msgs[len(msgs)-1].Body)
+	if m == nil {
+		t.Fatal("no code")
+	}
+	return m[1]
+}
+
 // listed signs bob@x.com in to a listed form.
 func (e *env) listed(t *testing.T, token, email string) *Access {
 	t.Helper()
@@ -133,12 +144,7 @@ func (e *env) listed(t *testing.T, token, email string) *Access {
 	if err != nil || !sent {
 		t.Fatal(sent, err)
 	}
-	msgs := mailtest.Messages(t, e.pool, e.keys)
-	m := codeRE.FindStringSubmatch(msgs[len(msgs)-1].Body)
-	if m == nil {
-		t.Fatal("no code")
-	}
-	_, a, err := e.svc.VerifyCode(ctx, token, email, m[1], ip, "ua")
+	_, a, err := e.svc.VerifyCode(ctx, token, email, e.lastCode(t), ip, "ua")
 	if err != nil {
 		t.Fatal(err)
 	}

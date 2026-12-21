@@ -7,7 +7,8 @@ import { extractCode, extractLink, waitForMail } from "../helpers/mail";
 async function question(page: Page, n: number, type: string, label: string, more: Record<string, string> = {}) {
   if (n > 0) await page.getByRole("button", { name: "Add question" }).click();
   const q = page.getByRole("group", { name: `Question ${n + 1}`, exact: true });
-  await q.getByLabel("Type", { exact: true }).selectOption({ label: type });
+  // a wrapping label's text includes the option texts, so no exact match
+  await q.getByLabel(/^Type/).selectOption({ label: type });
   await q.getByLabel("Question", { exact: true }).fill(label);
   for (const [k, v] of Object.entries(more)) await q.getByLabel(k).fill(v);
   return q;

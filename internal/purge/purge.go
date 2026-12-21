@@ -19,6 +19,8 @@ var stmts = []struct{ table, sql string }{
 	{"sessions", `DELETE FROM sessions WHERE expires_at < now() - interval '` + grace + `'`},
 	{"share_sessions", `DELETE FROM share_sessions WHERE expires_at < now() - interval '` + grace + `'`},
 	{"request_sessions", `DELETE FROM request_sessions WHERE expires_at < now() - interval '` + grace + `'`},
+	{"form_sessions", `DELETE FROM form_sessions WHERE expires_at < now() - interval '` + grace + `'`},
+	{"form_otps", `DELETE FROM form_otps WHERE expires_at < now() - interval '` + grace + `'`},
 	{"share_otps", `DELETE FROM share_otps WHERE expires_at < now() - interval '` + grace + `'`},
 	{"request_otps", `DELETE FROM request_otps WHERE expires_at < now() - interval '` + grace + `'`},
 	// given-up mail only; sent rows are trimmed by the mailer itself

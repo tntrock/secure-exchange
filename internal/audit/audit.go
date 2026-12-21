@@ -74,6 +74,7 @@ const (
 	ActFormOTPVerify      = "form.otp.verify"
 	ActFormOpen           = "form.open"
 	ActFormSubmit         = "form.submit"
+	ActFormAdminView      = "form.admin_view"
 	ActFormResponseView   = "form.response.view"
 	ActFormResponseDelete = "form.response.delete"
 	ActFormFileSave       = "form.file.save"

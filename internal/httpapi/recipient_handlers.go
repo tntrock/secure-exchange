@@ -68,6 +68,9 @@ type bufferedWriter struct {
 	buf    bytes.Buffer
 }
 
+// Unwrap lets http.ResponseController reach the connection (read deadlines).
+func (b *bufferedWriter) Unwrap() http.ResponseWriter { return b.ResponseWriter }
+
 func (b *bufferedWriter) WriteHeader(code int) {
 	if b.status == 0 {
 		b.status = code

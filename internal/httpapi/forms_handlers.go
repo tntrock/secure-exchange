@@ -371,6 +371,9 @@ func (s *server) adminGetForm(w http.ResponseWriter, r *http.Request) {
 		formErr(w, err)
 		return
 	}
+	ev := formEvent(auth.UserFrom(r.Context()), audit.ActFormAdminView, id)
+	ev.Detail = map[string]any{"owner_id": f.OwnerID.String(), "admin": true}
+	s.record(r, ev)
 	m := formDetail(f)
 	m["owner_email"] = f.OwnerEmail
 	writeJSON(w, http.StatusOK, m)

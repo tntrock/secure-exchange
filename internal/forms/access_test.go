@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/tntrock/secure-exchange/internal/mail"
+	"github.com/tntrock/secure-exchange/internal/otp"
 	"github.com/tntrock/secure-exchange/internal/rules"
 )
 
@@ -200,7 +201,7 @@ func TestCodeScope(t *testing.T) {
 		bad("replaced code", token, "bob@x.com", old)
 	}
 	start := e.now
-	e.now = start.Add(otpTTL + time.Second)
+	e.now = start.Add(otp.TTL + time.Second)
 	bad("expired code", token, "bob@x.com", code)
 	e.now = start
 	if _, _, err := e.svc.VerifyCode(ctx, token, " BOB@x.com ", code, ip, "ua"); err != nil {

@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/tntrock/secure-exchange/internal/mail/mailtest"
+	"github.com/tntrock/secure-exchange/internal/otp"
 )
 
 // vendor inserts an active vendor account (password and TOTP set, approved) and returns its id.
@@ -158,7 +159,7 @@ func TestRequestCodeIgnoresVendorRows(t *testing.T) {
 	e.pool.QueryRow(ctx, `SELECT id FROM share_recipients WHERE vendor_id = $1`, v).Scan(&rid)
 	oid := uuid.New()
 	if _, err := e.pool.Exec(ctx, `INSERT INTO share_otps (id, recipient_id, code_hash, expires_at) VALUES ($1,$2,$3,$4)`,
-		oid, rid, otpHash(oid, "123456"), e.now.Add(time.Minute)); err != nil {
+		oid, rid, otp.Hash(oid, "123456"), e.now.Add(time.Minute)); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, err := e.svc.VerifyCode(ctx, tok, "v@vendor.com", "123456", ip1, ""); !errors.Is(err, ErrBadCode) {

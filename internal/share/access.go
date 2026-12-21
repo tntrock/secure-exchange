@@ -4,11 +4,8 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
-	"crypto/subtle"
 	"encoding/base64"
 	"errors"
-	"fmt"
-	"math/big"
 	"net/netip"
 	"time"
 
@@ -16,16 +13,13 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/tntrock/secure-exchange/internal/mail"
+	"github.com/tntrock/secure-exchange/internal/otp"
 	"github.com/tntrock/secure-exchange/internal/rules"
 )
 
-const (
-	otpTTL      = 10 * time.Minute
-	otpAttempts = 5
-	otpsPerHour = 10
-	otpsPerDay  = 20
-	sessionTTL  = time.Hour
-)
+const sessionTTL = time.Hour
+
+var codes = otp.Store{Table: "share_otps", Owner: "recipient_id"}
 
 var (
 	ErrGone          = errors.New("share: revoked or expired")
@@ -101,11 +95,6 @@ func hashString(s string) []byte {
 	return h[:]
 }
 
-func otpHash(id uuid.UUID, code string) []byte {
-	h := sha256.Sum256(append(id[:], code...))
-	return h[:]
-}
-
 func (s *Service) shareURL(sh *Share) string { return s.baseURL + "/shares/" + sh.ID.String() }
 
 // Landing finds the share behind a link token and checks it may be served to ip.
@@ -149,31 +138,13 @@ func (s *Service) RequestCode(ctx context.Context, token, email string, ip netip
 	if err != nil {
 		return false, err
 	}
-	// backstop against guessing by requesting code after code; the HTTP rate limit is the main guard
-	var lastHour, lastDay int
-	if err := s.pool.QueryRow(ctx, `SELECT count(*) FILTER (WHERE created_at > now() - interval '1 hour'), count(*)
-		FROM share_otps WHERE recipient_id = $1 AND created_at > now() - interval '24 hours'`, rid).Scan(&lastHour, &lastDay); err != nil {
-		return false, err
-	}
-	if lastHour >= otpsPerHour || lastDay >= otpsPerDay {
-		return false, nil
-	}
-	n, err := rand.Int(rand.Reader, big.NewInt(1_000_000))
-	if err != nil {
-		return false, err
-	}
-	code := fmt.Sprintf("%06d", n.Int64())
-	id := uuid.New()
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return false, err
 	}
 	defer tx.Rollback(ctx)
-	if _, err := tx.Exec(ctx, `UPDATE share_otps SET used_at = now() WHERE recipient_id = $1 AND used_at IS NULL`, rid); err != nil {
-		return false, err
-	}
-	if _, err := tx.Exec(ctx, `INSERT INTO share_otps (id, recipient_id, code_hash, expires_at) VALUES ($1,$2,$3,$4)`,
-		id, rid, otpHash(id, code), s.now().Add(otpTTL)); err != nil {
+	code, ok, err := codes.Issue(ctx, tx, rid, s.now())
+	if err != nil || !ok {
 		return false, err
 	}
 	subject, body := mail.OTPCode(code)
@@ -203,38 +174,25 @@ func (s *Service) VerifyCode(ctx context.Context, token, email, code string, ip 
 		return "", nil, err
 	}
 	defer tx.Rollback(ctx)
-	var otpID uuid.UUID
-	var hash []byte
-	var attempts int
 	r := Recipient{}
-	err = tx.QueryRow(ctx, `SELECT o.id, o.code_hash, o.attempts, r.id, r.email, r.first_opened_at
-		FROM share_otps o JOIN share_recipients r ON r.id = o.recipient_id
-		WHERE r.share_id = $1 AND lower(r.email) = $2 AND r.revoked_at IS NULL AND r.vendor_id IS NULL AND o.used_at IS NULL AND o.expires_at > $3
-		ORDER BY o.created_at DESC LIMIT 1 FOR UPDATE OF o`, sh.ID, email, s.now()).
-		Scan(&otpID, &hash, &attempts, &r.ID, &r.Email, &r.FirstOpenedAt)
+	err = tx.QueryRow(ctx, `SELECT id, email, first_opened_at FROM share_recipients
+		WHERE share_id = $1 AND lower(email) = $2 AND revoked_at IS NULL AND vendor_id IS NULL`, sh.ID, email).Scan(&r.ID, &r.Email, &r.FirstOpenedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", nil, ErrBadCode
 	}
 	if err != nil {
 		return "", nil, err
 	}
-	if attempts >= otpAttempts {
-		return "", nil, ErrBadCode
-	}
-	if subtle.ConstantTimeCompare(hash, otpHash(otpID, code)) != 1 {
-		if _, err := tx.Exec(ctx, `UPDATE share_otps SET attempts = attempts + 1 WHERE id = $1`, otpID); err != nil {
-			return "", nil, err
-		}
-		if err := tx.Commit(ctx); err != nil {
+	if ok, err := codes.Check(ctx, tx, r.ID, code, s.now()); err != nil {
+		return "", nil, err
+	} else if !ok {
+		if err := tx.Commit(ctx); err != nil { // the wrong guess counts
 			return "", nil, err
 		}
 		return "", nil, ErrBadCode
 	}
 	// only after a valid code, so the domain policy is not disclosed to someone without one
 	if err := s.enforceTx(ctx, tx, sh, email); err != nil {
-		return "", nil, err
-	}
-	if _, err := tx.Exec(ctx, `UPDATE share_otps SET used_at = now() WHERE id = $1`, otpID); err != nil {
 		return "", nil, err
 	}
 	if err := s.countView(ctx, tx, sh); err != nil {

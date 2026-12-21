@@ -2,13 +2,9 @@ package forms
 
 import (
 	"context"
-	"crypto/rand"
-	"crypto/subtle"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"log/slog"
-	"math/big"
 	"net/netip"
 	"path/filepath"
 	"slices"
@@ -19,19 +15,18 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/tntrock/secure-exchange/internal/mail"
+	"github.com/tntrock/secure-exchange/internal/otp"
 	"github.com/tntrock/secure-exchange/internal/preview"
 	"github.com/tntrock/secure-exchange/internal/rules"
 )
 
 const (
-	otpTTL      = 10 * time.Minute
-	otpAttempts = 5
-	otpsPerHour = 10
-	otpsPerDay  = 20
-	sessionTTL  = 24 * time.Hour
+	sessionTTL = 24 * time.Hour
 	// DraftTTL is how long an unsent draft and its attachments are kept (the maintenance job drops older ones).
 	DraftTTL = 24 * time.Hour
 )
+
+var codes = otp.Store{Table: "form_otps", Owner: "respondent_id"}
 
 // Access is a respondent's view of one form: a listed respondent (Respondent set) or a public visitor.
 type Access struct {
@@ -85,11 +80,6 @@ func (s *Service) Landing(ctx context.Context, token string) (*Form, rules.Rules
 	return f, rl, s.check(f, rl)
 }
 
-func otpHash(id uuid.UUID, code string) []byte {
-	h := hashString(string(id[:]) + code)
-	return h
-}
-
 // RequestCode mails a fresh code if email is listed on the (listed) form; otherwise it does nothing.
 // sent reports which happened, for the audit log only: callers must answer both cases alike.
 func (s *Service) RequestCode(ctx context.Context, token, email string) (sent bool, err error) {
@@ -112,30 +102,13 @@ func (s *Service) RequestCode(ctx context.Context, token, email string) (sent bo
 	if err != nil {
 		return false, err
 	}
-	var lastHour, lastDay int
-	if err := s.pool.QueryRow(ctx, `SELECT count(*) FILTER (WHERE created_at > now() - interval '1 hour'), count(*)
-		FROM form_otps WHERE respondent_id = $1 AND created_at > now() - interval '24 hours'`, rid).Scan(&lastHour, &lastDay); err != nil {
-		return false, err
-	}
-	if lastHour >= otpsPerHour || lastDay >= otpsPerDay {
-		return false, nil
-	}
-	n, err := rand.Int(rand.Reader, big.NewInt(1_000_000))
-	if err != nil {
-		return false, err
-	}
-	code := fmt.Sprintf("%06d", n.Int64())
-	id := uuid.New()
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return false, err
 	}
 	defer tx.Rollback(ctx)
-	if _, err := tx.Exec(ctx, `UPDATE form_otps SET used_at = now() WHERE respondent_id = $1 AND used_at IS NULL`, rid); err != nil {
-		return false, err
-	}
-	if _, err := tx.Exec(ctx, `INSERT INTO form_otps (id, respondent_id, code_hash, expires_at) VALUES ($1,$2,$3,$4)`,
-		id, rid, otpHash(id, code), s.now().Add(otpTTL)); err != nil {
+	code, ok, err := codes.Issue(ctx, tx, rid, s.now())
+	if err != nil || !ok {
 		return false, err
 	}
 	subject, body := mail.OTPCode(code)
@@ -179,34 +152,21 @@ func (s *Service) VerifyCode(ctx context.Context, token, email, code string, ip 
 		return "", nil, err
 	}
 	defer tx.Rollback(ctx)
-	var otpID uuid.UUID
-	var hash []byte
-	var attempts int
 	r := Respondent{}
-	err = tx.QueryRow(ctx, `SELECT o.id, o.code_hash, o.attempts, q.id, q.email
-		FROM form_otps o JOIN form_respondents q ON q.id = o.respondent_id
-		WHERE q.form_id = $1 AND lower(q.email) = $2 AND o.used_at IS NULL AND o.expires_at > $3
-		ORDER BY o.created_at DESC LIMIT 1 FOR UPDATE OF o`, f.ID, email, s.now()).Scan(&otpID, &hash, &attempts, &r.ID, &r.Email)
+	err = tx.QueryRow(ctx, `SELECT id, email FROM form_respondents WHERE form_id = $1 AND lower(email) = $2`, f.ID, email).Scan(&r.ID, &r.Email)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", nil, ErrBadCode
 	}
 	if err != nil {
 		return "", nil, err
 	}
-	if attempts >= otpAttempts {
-		return "", nil, ErrBadCode
-	}
-	if subtle.ConstantTimeCompare(hash, otpHash(otpID, code)) != 1 {
-		if _, err := tx.Exec(ctx, `UPDATE form_otps SET attempts = attempts + 1 WHERE id = $1`, otpID); err != nil {
-			return "", nil, err
-		}
-		if err := tx.Commit(ctx); err != nil {
-			return "", nil, err
-		}
-		return "", nil, ErrBadCode
-	}
-	if _, err := tx.Exec(ctx, `UPDATE form_otps SET used_at = now() WHERE id = $1`, otpID); err != nil {
+	if ok, err := codes.Check(ctx, tx, r.ID, code, s.now()); err != nil {
 		return "", nil, err
+	} else if !ok {
+		if err := tx.Commit(ctx); err != nil { // the wrong guess counts
+			return "", nil, err
+		}
+		return "", nil, ErrBadCode
 	}
 	session, h, err := s.newSession(ctx, tx, f, &r.ID, ip, ua)
 	if err != nil {

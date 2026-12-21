@@ -336,3 +336,22 @@ func TestTokenStorageErrors(t *testing.T) {
 		t.Error("create:", resp.StatusCode)
 	}
 }
+
+// Without the rules nobody can tell whether tokens are allowed: every use must fail, not pass.
+func TestTokenRulesUnreadable(t *testing.T) {
+	e := newEnv(t)
+	e.user(t, "a@x.com")
+	e.setRules(t, tokensOn)
+	e.login(t, "a@x.com", pw)
+	secret, _ := e.newToken(t, 5, "files:read")
+	e.breakTable(t, "site_rules")
+	if c, b := e.bearer(t, "GET", "/api/files", secret, nil); c != 500 {
+		t.Error("use:", c, b)
+	}
+	if resp, _ := e.do(t, "GET", "/api/me/tokens", nil); resp.StatusCode != 500 {
+		t.Error("list:", resp.StatusCode)
+	}
+	if resp, _ := e.do(t, "POST", "/api/me/tokens", map[string]any{"name": "x", "scopes": []string{"files:read"}, "days": 5}); resp.StatusCode != 500 {
+		t.Error("create:", resp.StatusCode)
+	}
+}

@@ -516,6 +516,8 @@ AD 帳號刪除後重建（`objectGUID` 改變、email 相同），或 email 轉
 | 要求本機員工與管理員使用雙因素驗證（TOTP） | 只套用於本機員工與管理員，見「全站強制雙因素驗證」。 |
 | 個人 API token 最長有效天數（0＝不開放） | 0 至 365，預設 `0`（不開放）。填寫天數後，員工可在「設定 → API token」為自己的程式建立 token，見下方「API token」。 |
 
+**異常警示**：三項設定見第 11 章「異常警示」。
+
 **分享**
 
 | 設定 | 說明 |
@@ -739,12 +741,29 @@ worker 會用 LibreOffice、poppler 與 FFmpeg 處理不受信任的檔案，因
 | 上傳請求 | `request.create`、`request.revoke`、`request.otp.request`、`request.otp.verify` |
 | 表單 | `form.create`、`form.update`、`form.copy`、`form.close`、`form.delete`、`form.otp.request`、`form.otp.verify`、`form.open`（開啟公開表單）、`form.submit`（含驗證失敗的欄位名稱，不含答案）、`form.admin_view`（管理員開啟他人的表單）、`form.response.view`（`detail.admin` 為 `true` 表示管理員檢視）、`form.response.delete`、`form.file.save`、`form.export`、`form.retention_delete` |
 | 使用者 | `user.create`、`user.activate`、`user.disable`、`user.enable`、`user.role`、`user.totp_reset`、`user.reinvite` |
+| 異常警示 | `alert.raise`（系統發現異常）、`alert.ack`（管理員標為已處理） |
 | API token | `token.create`、`token.delete`；經由 token 的其他動作在 `detail.api_token` 記錄 token 的 ID |
 | 廠商 | `vendor.create`、`vendor.approve`、`vendor.reject`、`vendor.disable`、`vendor.enable`、`vendor.expiry`、`vendor.reinvite`、`vendor.activate` |
 | 溯源與稽核 | `trace.lookup`、`audit.export`、`audit.verify` |
 | 強制規則 | `rules.update`（含修改前後的規則）、`file.retention_delete`（自動清除，`actor_type` 為 `system`） |
 
 `actor_type` 表示操作者類型：`user`（員工、管理員）、`vendor`、`recipient`（分享收件人，廠商檢視分享時也記為此類）、`uploader`（上傳請求的上傳者）、`respondent`（表單填表人；公開表單記為 `public`）、`system`（系統自動作業，例如病毒掃描）。
+
+### 異常警示
+
+系統每分鐘檢查新的稽核紀錄，發現下列情況時列在「異常警示」頁（選單會顯示未處理的數量），並寄信給所有管理員（每 15 分鐘最多一封，合併列出）：
+
+| 情況 | 門檻（在「規則 → 異常警示」設定） |
+|---|---|
+| 同一人（員工、收件人、廠商）一小時內下載或檢視大量**不同**檔案 | 預設 200 個 |
+| 同一帳號，或同一 IP，一小時內登入或驗證碼失敗多次 | 預設 30 次 |
+| 員工或管理員從 180 天內未用過的網路登入（IPv4 看 /24，IPv6 看 /48） | 預設開啟 |
+
+- 前兩項填 `0` 表示關閉。同一對象的同一種警示 24 小時內只列一次，只更新次數。
+- 「從新的網路登入」會寄信給**帳號本人**；管理員只在該帳號是管理員時收到信，其他情況只列在頁面上。員工常在不同地點工作而覺得信太多時，可以關閉。
+- 警示只提醒，不會自動停用帳號或封鎖 IP。確認後按「標為已處理」。
+- 警示寫入稽核紀錄（`alert.raise`），因此也會轉送到 SIEM；處理動作為 `alert.ack`。
+- 升級後只看之後發生的事件，不會追溯舊紀錄。已處理的警示保留 365 天。
 
 ### 11.1 轉送到 SIEM（syslog）
 

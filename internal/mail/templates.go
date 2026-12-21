@@ -60,6 +60,24 @@ func TokenCreated(name, scopes string, expires time.Time, manageURL string) (str
 			fmt.Sprintf("Name: %s\nPermissions: %s\nExpires: %s\n\nIf you did not create it, delete it now and tell your administrator:\n%s", name, scopes, at, manageURL)
 }
 
+// Alerts is the administrators' digest of unusual activity; lines are ready to show.
+func Alerts(lines []string, url string) (string, string) {
+	list := "- " + strings.Join(lines, "\n- ")
+	return subject("偵測到異常活動", "Unusual activity detected"),
+		fmt.Sprintf("系統在稽核紀錄中發現以下情況，請確認是否正常：\n%s\n\n查看與處理：\n%s", list, url) +
+			sep +
+			fmt.Sprintf("The audit log shows the activity below. Please check whether it is expected:\n%s\n\nReview it here:\n%s", list, url)
+}
+
+// NewNetwork tells a staff member that their account was used from a network it had not been used from.
+func NewNetwork(ip string, at time.Time, baseURL string) (string, string) {
+	when := at.UTC().Format("2006-01-02 15:04 UTC")
+	return subject("您的帳號從新的網路登入", "Your account was used from a new network"),
+		fmt.Sprintf("時間：%s\nIP：%s\n\n如果是您本人，不需要做任何事。如果不是，請立即通知管理員停用您的帳號：\n%s", when, ip, baseURL) +
+			sep +
+			fmt.Sprintf("Time: %s\nIP: %s\n\nIf this was you, there is nothing to do. If not, ask your administrator to disable your account at once:\n%s", when, ip, baseURL)
+}
+
 func NotifyDownload(recipient, fileName, shareURL string) (string, string) {
 	return subject("收件人已下載檔案", "A recipient downloaded a file"),
 		fmt.Sprintf("%s 已下載檔案「%s」：\n%s", recipient, fileName, shareURL) +

@@ -59,6 +59,9 @@ const (
 	ActUserReinvite  = "user.reinvite"
 	ActUserActivate  = "user.activate"
 
+	ActAlertRaise = "alert.raise"
+	ActAlertAck   = "alert.ack"
+
 	ActTokenCreate = "token.create"
 	ActTokenDelete = "token.delete"
 

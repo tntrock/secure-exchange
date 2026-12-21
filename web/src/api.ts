@@ -62,6 +62,7 @@ export interface Rules {
   force_totp: boolean;
   forms_public: "off" | "no_files" | "on"; forms_max_responses: number;
   api_token_max_days: number;
+  alert_files_per_hour: number; alert_failed_logins: number; alert_new_network: boolean;
 }
 
 export interface TraceHit {
@@ -83,6 +84,7 @@ export interface AuditRow {
 }
 export type AuditQuery = { since?: string; until?: string; actor?: string; action?: string; target?: string; before?: number };
 export interface ForwardingStatus { enabled: boolean; pending: number; last_ok_at: string | null; failing_since: string | null; last_error: string; alert: boolean }
+export interface AlertInfo { id: string; kind: "many_files" | "logins_account" | "logins_ip" | "new_network"; subject: string; label: string; ip: string; count: number; created_at: string; last_at: string; acked_at: string | null; acked_by: string }
 export interface TokenInfo { id: string; name: string; scopes: string[]; created_at: string; expires_at: string; expired: boolean; last_used_at: string | null; last_ip: string }
 export interface TokenList { max_days: number; scopes: string[]; tokens: TokenInfo[] }
 export interface NotifyPrefs { first_open: boolean; download: boolean; upload: boolean }
@@ -221,6 +223,8 @@ export const api = {
   auditVerify: () => call<{ checked: number; bad_id: number }>("POST", "/api/admin/audit/verify"),
   auditForwarding: () => call<ForwardingStatus>("GET", "/api/admin/audit/forwarding"),
   shareAudit: (id: string, admin: boolean) => call<{ entries: AuditRow[] }>("GET", `/api/${admin ? "admin/" : ""}shares/${encodeURIComponent(id)}/audit`),
+  alerts: (all = false) => call<{ open: number; alerts: AlertInfo[] }>("GET", `/api/admin/alerts${all ? "?all=1" : ""}`),
+  ackAlert: (id: string) => call<void>("POST", `/api/admin/alerts/${id}/ack`),
   tokens: () => call<TokenList>("GET", "/api/me/tokens"),
   createToken: (r: { name: string; scopes: string[]; days: number }) => call<TokenInfo & { token: string }>("POST", "/api/me/tokens", r),
   deleteToken: (id: string) => call<void>("DELETE", `/api/me/tokens/${id}`),

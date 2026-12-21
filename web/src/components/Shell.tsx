@@ -8,8 +8,11 @@ export default function Shell({ role, version, children }: { role: string; versi
   const { t } = useTranslation();
   const nav = useNavigate();
   const [fwdAlert, setFwdAlert] = useState(false);
+  const [openAlerts, setOpenAlerts] = useState(0);
   useEffect(() => {
-    if (role === "admin") api.auditForwarding().then((s) => setFwdAlert(!!s?.alert), () => {});
+    if (role !== "admin") return;
+    api.auditForwarding().then((s) => setFwdAlert(!!s?.alert), () => {});
+    api.alerts().then((r) => setOpenAlerts(r?.open ?? 0), () => {});
   }, [role]);
   return (
     <>
@@ -34,6 +37,7 @@ export default function Shell({ role, version, children }: { role: string; versi
         {role === "admin" && <Link to="/admin/forms">{t("nav.allForms")}</Link>}
         {role === "admin" && <Link to="/admin/trace">{t("nav.trace")}</Link>}
         {role === "admin" && <Link to="/admin/rules">{t("nav.rules")}</Link>}
+        {role === "admin" && <Link to="/admin/alerts">{t("nav.alerts")}{openAlerts > 0 && ` (${openAlerts})`}</Link>}
         {role === "admin" && <Link to="/admin/audit">{t("nav.audit")}</Link>}
         {role !== "vendor" && <Link to="/settings">{t("nav.settings")}</Link>}
         <span className="spacer" />

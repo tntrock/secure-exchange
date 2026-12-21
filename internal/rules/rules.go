@@ -19,6 +19,7 @@ const (
 	maxDomains = 200
 	maxExts    = 200
 	maxIPs     = 100 // also MaxIPs
+	maxAlert   = 100000
 )
 
 type Rules struct {
@@ -31,14 +32,17 @@ type Rules struct {
 	DomainBlock       []string       `json:"domain_block"`
 	DomainAllow       []string       `json:"domain_allow"`
 	ExternalIPAllow   []netip.Prefix `json:"external_ip_allow"`
-	UploadExts        []string       `json:"upload_exts"`         // lowercase, no dot; empty = any
-	UploadMaxBytes    int64          `json:"upload_max_bytes"`    // 0 = unlimited
-	QuotaBytes        int64          `json:"quota_bytes"`         // 0 = unlimited
-	RetentionDays     int            `json:"retention_days"`      // 0 = never
-	ForceTOTP         bool           `json:"force_totp"`          // local staff and admins must enrol TOTP
-	FormsPublic       string         `json:"forms_public"`        // off, no_files (default) or on
-	FormsMaxResponses int            `json:"forms_max_responses"` // 1..100000 per form
-	APITokenMaxDays   int            `json:"api_token_max_days"`  // 0 = no API tokens (default), else 1..365
+	UploadExts        []string       `json:"upload_exts"`          // lowercase, no dot; empty = any
+	UploadMaxBytes    int64          `json:"upload_max_bytes"`     // 0 = unlimited
+	QuotaBytes        int64          `json:"quota_bytes"`          // 0 = unlimited
+	RetentionDays     int            `json:"retention_days"`       // 0 = never
+	ForceTOTP         bool           `json:"force_totp"`           // local staff and admins must enrol TOTP
+	FormsPublic       string         `json:"forms_public"`         // off, no_files (default) or on
+	FormsMaxResponses int            `json:"forms_max_responses"`  // 1..100000 per form
+	APITokenMaxDays   int            `json:"api_token_max_days"`   // 0 = no API tokens (default), else 1..365
+	AlertFilesPerHour int            `json:"alert_files_per_hour"` // different files one person may take in an hour before administrators are told; 0 = off
+	AlertFailedLogins int            `json:"alert_failed_logins"`  // failed sign-ins an hour, per account and per IP; 0 = off
+	AlertNewNetwork   bool           `json:"alert_new_network"`    // tell staff about a sign-in from a new network
 }
 
 // ValidationError names the offending JSON field and a machine-readable code (invalid, too_many, out_of_range).
@@ -65,7 +69,8 @@ func (s *Service) HardMaxFile() int64 { return s.hardMaxFile }
 
 const cols = `force_watermark, forbid_download, share_max_days, share_default_days, max_file_bytes, max_share_bytes,
 	domain_block, domain_allow, external_ip_allow, upload_exts, upload_max_bytes, quota_bytes, retention_days, force_totp,
-	forms_public, forms_max_responses, api_token_max_days`
+	forms_public, forms_max_responses, api_token_max_days,
+	alert_files_per_hour, alert_failed_logins, alert_new_network`
 
 type queryRower interface {
 	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
@@ -76,7 +81,8 @@ func scan(ctx context.Context, q queryRower, suffix string) (Rules, error) {
 	err := q.QueryRow(ctx, `SELECT `+cols+` FROM site_rules WHERE id=1`+suffix).Scan(
 		&r.ForceWatermark, &r.ForbidDownload, &r.ShareMaxDays, &r.ShareDefaultDays, &r.MaxFileBytes, &r.MaxShareBytes,
 		&r.DomainBlock, &r.DomainAllow, &r.ExternalIPAllow, &r.UploadExts, &r.UploadMaxBytes, &r.QuotaBytes, &r.RetentionDays, &r.ForceTOTP,
-		&r.FormsPublic, &r.FormsMaxResponses, &r.APITokenMaxDays)
+		&r.FormsPublic, &r.FormsMaxResponses, &r.APITokenMaxDays,
+		&r.AlertFilesPerHour, &r.AlertFailedLogins, &r.AlertNewNetwork)
 	return r, err
 }
 
@@ -113,10 +119,12 @@ func (s *Service) Update(ctx context.Context, tx pgx.Tx, r Rules) (Rules, error)
 	_, err = tx.Exec(ctx, `UPDATE site_rules SET force_watermark=$1, forbid_download=$2, share_max_days=$3, share_default_days=$4,
 		max_file_bytes=$5, max_share_bytes=$6, domain_block=$7, domain_allow=$8, external_ip_allow=$9, upload_exts=$10,
 		upload_max_bytes=$11, quota_bytes=$12, retention_days=$13, force_totp=$14, forms_public=$15, forms_max_responses=$16, api_token_max_days=$17,
+		alert_files_per_hour=$18, alert_failed_logins=$19, alert_new_network=$20,
 		updated_at=now() WHERE id=1`,
 		r.ForceWatermark, r.ForbidDownload, r.ShareMaxDays, r.ShareDefaultDays, r.MaxFileBytes, r.MaxShareBytes,
 		r.DomainBlock, r.DomainAllow, r.ExternalIPAllow, r.UploadExts, r.UploadMaxBytes, r.QuotaBytes, r.RetentionDays, r.ForceTOTP,
-		r.FormsPublic, r.FormsMaxResponses, r.APITokenMaxDays)
+		r.FormsPublic, r.FormsMaxResponses, r.APITokenMaxDays,
+		r.AlertFilesPerHour, r.AlertFailedLogins, r.AlertNewNetwork)
 	return before, err
 }
 
@@ -155,6 +163,12 @@ func (s *Service) normalise(r *Rules) error {
 	}
 	if r.APITokenMaxDays < 0 || r.APITokenMaxDays > 365 {
 		return bad("api_token_max_days", "out_of_range")
+	}
+	if r.AlertFilesPerHour < 0 || r.AlertFilesPerHour > maxAlert {
+		return bad("alert_files_per_hour", "out_of_range")
+	}
+	if r.AlertFailedLogins < 0 || r.AlertFailedLogins > maxAlert {
+		return bad("alert_failed_logins", "out_of_range")
 	}
 	if r.RetentionDays < 0 || r.RetentionDays > 3650 {
 		return bad("retention_days", "out_of_range")

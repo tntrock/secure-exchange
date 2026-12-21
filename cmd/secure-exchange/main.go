@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/tntrock/secure-exchange/internal/account"
+	"github.com/tntrock/secure-exchange/internal/alert"
 	"github.com/tntrock/secure-exchange/internal/apitoken"
 	"github.com/tntrock/secure-exchange/internal/audit"
 	"github.com/tntrock/secure-exchange/internal/auth"
@@ -135,11 +136,14 @@ func serve(ctx context.Context) error {
 		}
 		oidcp = p
 	}
+	alerts := alert.New(pool, outbox, siteRules, auditLog, strings.TrimRight(cfg.BaseURL, "/"))
+	go alerts.Run(ctx, time.Minute)
 	handler := httpapi.NewServer(httpapi.Deps{
 		LDAP: dir, Version: version,
 		OIDC: oidcp, OIDCLabel: cfg.OIDC.ButtonText,
 		Users: users, Sessions: sessions, Audit: auditLog,
 		Pool: pool, Keys: keys, Store: store, Shares: share.NewService(pool, outbox, keys, cfg.BaseURL, siteRules),
+		Alerts:         alerts,
 		Tokens:         apitoken.New(pool, outbox, siteRules, strings.TrimRight(cfg.BaseURL, "/")),
 		Requests:       intake.NewService(pool, outbox, keys, cfg.BaseURL, siteRules),
 		Forms:          formsSvc,

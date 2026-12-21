@@ -61,6 +61,7 @@ export interface Rules {
   domain_block: string[]; domain_allow: string[]; upload_exts: string[]; external_ip_allow: string[];
   force_totp: boolean;
   forms_public: "off" | "no_files" | "on"; forms_max_responses: number;
+  api_token_max_days: number;
 }
 
 export interface TraceHit {
@@ -82,6 +83,8 @@ export interface AuditRow {
 }
 export type AuditQuery = { since?: string; until?: string; actor?: string; action?: string; target?: string; before?: number };
 export interface ForwardingStatus { enabled: boolean; pending: number; last_ok_at: string | null; failing_since: string | null; last_error: string; alert: boolean }
+export interface TokenInfo { id: string; name: string; scopes: string[]; created_at: string; expires_at: string; expired: boolean; last_used_at: string | null; last_ip: string }
+export interface TokenList { max_days: number; scopes: string[]; tokens: TokenInfo[] }
 export interface NotifyPrefs { first_open: boolean; download: boolean; upload: boolean }
 
 export type FieldType = "short_text" | "long_text" | "single_choice" | "multi_choice" | "number" | "date" | "email" | "file";
@@ -219,6 +222,9 @@ export const api = {
   auditVerify: () => call<{ checked: number; bad_id: number }>("POST", "/api/admin/audit/verify"),
   auditForwarding: () => call<ForwardingStatus>("GET", "/api/admin/audit/forwarding"),
   shareAudit: (id: string, admin: boolean) => call<{ entries: AuditRow[] }>("GET", `/api/${admin ? "admin/" : ""}shares/${encodeURIComponent(id)}/audit`),
+  tokens: () => call<TokenList>("GET", "/api/me/tokens"),
+  createToken: (r: { name: string; scopes: string[]; days: number }) => call<TokenInfo & { token: string }>("POST", "/api/me/tokens", r),
+  deleteToken: (id: string) => call<void>("DELETE", `/api/me/tokens/${id}`),
   getNotifyPrefs: () => call<NotifyPrefs>("GET", "/api/me/notifications"),
   putNotifyPrefs: (p: NotifyPrefs) => call<void>("PUT", "/api/me/notifications", p),
   forms: () => call<FormSummary[]>("GET", "/api/forms"),

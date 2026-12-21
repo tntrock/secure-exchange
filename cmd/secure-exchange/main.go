@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/tntrock/secure-exchange/internal/account"
+	"github.com/tntrock/secure-exchange/internal/apitoken"
 	"github.com/tntrock/secure-exchange/internal/audit"
 	"github.com/tntrock/secure-exchange/internal/auth"
 	"github.com/tntrock/secure-exchange/internal/blob"
@@ -139,6 +140,7 @@ func serve(ctx context.Context) error {
 		OIDC: oidcp, OIDCLabel: cfg.OIDC.ButtonText,
 		Users: users, Sessions: sessions, Audit: auditLog,
 		Pool: pool, Keys: keys, Store: store, Shares: share.NewService(pool, outbox, keys, cfg.BaseURL, siteRules),
+		Tokens:         apitoken.New(pool, outbox, siteRules, strings.TrimRight(cfg.BaseURL, "/")),
 		Requests:       intake.NewService(pool, outbox, keys, cfg.BaseURL, siteRules),
 		Forms:          formsSvc,
 		Vendors:        vendor.NewService(pool, users, sessions, outbox, cfg.BaseURL, cfg.VendorCreation, siteRules),

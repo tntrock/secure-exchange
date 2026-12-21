@@ -238,11 +238,24 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	json.NewEncoder(w).Encode(v)
 }
 
+// jsonReadTimeout is how long a client may take to send a JSON body (a var for tests).
+var jsonReadTimeout = 30 * time.Second
+
 // readJSON decodes a small JSON body into v; on failure it writes 400 and returns false.
 func readJSON(w http.ResponseWriter, r *http.Request, v any) bool { return readJSONMax(w, r, v, 4<<10) }
 
 func readJSONMax(w http.ResponseWriter, r *http.Request, v any, max int64) bool {
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, max)).Decode(v); err != nil {
+	// a body trickled in byte by byte must not hold the request open (uploads have their own deadline)
+	rc := http.NewResponseController(w)
+	_ = rc.SetReadDeadline(time.Now().Add(jsonReadTimeout)) // unsupported in some tests; harmless
+	err := json.NewDecoder(http.MaxBytesReader(w, r.Body, max)).Decode(v)
+	if err == nil {
+		// Extended, not cleared: net/http drains an unread rest of the body after the handler, and that must end
+		// too. Long enough that no JSON handler outlives it (an expired deadline cancels the request context);
+		// the server resets it for the next request.
+		_ = rc.SetReadDeadline(time.Now().Add(10 * jsonReadTimeout))
+	}
+	if err != nil {
 		writeJSON(w, http.StatusBadRequest, errBody("bad_request"))
 		return false
 	}

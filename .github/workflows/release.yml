@@ -31,6 +31,19 @@ jobs:
           else
             sh scripts/check-version.sh
           fi
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: go.mod
+          cache: false # a release builds from a clean state
+      - name: Build sxcli
+        run: |
+          mkdir -p dist
+          for p in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64; do
+            out="dist/sxcli-${p%/*}-${p#*/}"
+            [ "${p%/*}" = windows ] && out="$out.exe"
+            CGO_ENABLED=0 GOOS=${p%/*} GOARCH=${p#*/} go build -trimpath -ldflags "-s -w" -o "$out" ./cmd/sxcli
+          done
+          (cd dist && sha256sum sxcli-* > sxcli.sha256)
       - name: Build images
         run: |
           V=$(tr -d '[:space:]' <VERSION)
@@ -68,4 +81,4 @@ jobs:
           for f in "$@"; do sha256sum "$f" > "$f.sha256"; done
           gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" \
             --notes-file "docs/release-notes/$GITHUB_REF_NAME.md" \
-            "$@" docker-compose.yml.sha256 env.example.sha256 Caddyfile.sha256 clamd.conf.sha256
+            dist/* "$@" docker-compose.yml.sha256 env.example.sha256 Caddyfile.sha256 clamd.conf.sha256

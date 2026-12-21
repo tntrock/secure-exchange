@@ -235,6 +235,26 @@ Click "Settings" at the top (`/settings`). In the "Email notifications" section 
 
 Virus alerts and scan-error emails are **always sent** and cannot be turned off. The Settings page also has a link to "Two-factor authentication".
 
+### API tokens and the sxcli command-line tool
+
+If your administrator allows it, a script (a nightly backup, say) can upload, download or share files as you, without knowing your password.
+
+1. Under "Settings → API tokens", enter a name, tick the permissions it needs and the number of days, and click "Create token".
+2. Copy the token (it starts with `sxp_`) at once; it is not shown again. You are notified by email; if you did not create it, delete it immediately and tell your administrator.
+3. Delete it on the same page when it is no longer needed; scripts using it stop working at once. The page also shows when and from which IP each token was last used.
+
+Download `sxcli` from [Releases](https://github.com/tntrock/secure-exchange/releases) (Windows, macOS, Linux), or install it with `go install github.com/tntrock/secure-exchange/cmd/sxcli@latest`:
+
+```sh
+sxcli login https://files.example.com        # paste the token; kept in a file only you can read
+sxcli upload report.pdf                      # resumes by itself after a broken connection; prints the file ID
+sxcli download report.pdf                    # downloads and checks the SHA-256
+sxcli share -to bob@example.com -days 3 report.pdf
+sxcli help                                   # every command
+```
+
+In scheduled jobs or CI, set `SXCLI_URL` and `SXCLI_TOKEN` instead. Other programs can call the API directly with the header `Authorization: Bearer sxp_…`.
+
 ## 5. Upload requests: collecting files from outsiders
 
 An upload request lets people without an account send files to you, for example when you ask a customer for documents.

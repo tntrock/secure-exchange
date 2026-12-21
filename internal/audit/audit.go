@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
+	"maps"
 	"strconv"
 	"strings"
 	"time"
@@ -57,6 +58,9 @@ const (
 	ActUserTOTPReset = "user.totp_reset"
 	ActUserReinvite  = "user.reinvite"
 	ActUserActivate  = "user.activate"
+
+	ActTokenCreate = "token.create"
+	ActTokenDelete = "token.delete"
 
 	ActAuditExport = "audit.export"
 	ActAuditVerify = "audit.verify"
@@ -147,7 +151,22 @@ func chain(prev []byte, canon []byte) []byte {
 	return h.Sum(nil)
 }
 
+type tokenKey struct{}
+
+// WithToken marks ctx as authenticated by an API token: every event appended under it names the token.
+func WithToken(ctx context.Context, tokenID string) context.Context {
+	return context.WithValue(ctx, tokenKey{}, tokenID)
+}
+
 func (l *Log) Append(ctx context.Context, e Event) error {
+	if id, ok := ctx.Value(tokenKey{}).(string); ok {
+		d := maps.Clone(e.Detail) // the caller's map stays its own
+		if d == nil {
+			d = map[string]any{}
+		}
+		d["api_token"] = id
+		e.Detail = d
+	}
 	raw, err := json.Marshal(e.Detail) // nil map -> null -> {}
 	if err != nil {
 		return err

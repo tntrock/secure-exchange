@@ -250,7 +250,7 @@ func (s *Service) SetDisabled(ctx context.Context, id uuid.UUID, disabled bool) 
 		return ErrNotFound
 	}
 	if disabled {
-		if _, err := tx.Exec(ctx, `DELETE FROM sessions WHERE user_id = $1`, id); err != nil {
+		if _, err := tx.Exec(ctx, `WITH t AS (DELETE FROM api_tokens WHERE user_id = $1) DELETE FROM sessions WHERE user_id = $1`, id); err != nil {
 			return err
 		}
 	}
@@ -292,7 +292,7 @@ func (s *Service) SetRole(ctx context.Context, id uuid.UUID, role string) error 
 	return tx.Commit(ctx)
 }
 
-// ResetTOTP drops the account's second factor and sessions. A local staff/admin keeps the password; a vendor
+// ResetTOTP drops the account's second factor, sessions and API tokens. A local staff/admin keeps the password; a vendor
 // loses password and TOTP and gets a fresh invitation (status invited again), as vendors cannot log in without TOTP.
 func (s *Service) ResetTOTP(ctx context.Context, by *auth.User, id uuid.UUID) error {
 	tx, err := s.pool.Begin(ctx)
@@ -323,7 +323,7 @@ func (s *Service) ResetTOTP(ctx context.Context, by *auth.User, id uuid.UUID) er
 	if _, err := tx.Exec(ctx, `UPDATE users SET totp_enabled = false, totp_secret_sealed = NULL, totp_last_step = 0`+pw+` WHERE id = $1`, id); err != nil {
 		return err
 	}
-	if _, err := tx.Exec(ctx, `DELETE FROM sessions WHERE user_id = $1`, id); err != nil {
+	if _, err := tx.Exec(ctx, `WITH t AS (DELETE FROM api_tokens WHERE user_id = $1) DELETE FROM sessions WHERE user_id = $1`, id); err != nil {
 		return err
 	}
 	if role == "vendor" {

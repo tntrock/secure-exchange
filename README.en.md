@@ -24,6 +24,7 @@ Self-hosted secure file exchange, open source (AGPL-3.0). One Go binary with the
 - **Virus scanning:** every external upload is scanned by ClamAV; infected files are quarantined.
 - **Enforcement rules:** on the **Rules** page administrators set download ban, forced watermark, email-domain and external-IP restrictions, expiry and size limits, storage quota and retention; changes apply immediately, including to existing shares.
 - **Audit:** every change is written to a hash-chained audit log that can be verified, exported as CSV and forwarded to a SIEM via syslog; administrators can browse all shares.
+- **API tokens and a command-line tool:** where the administrator allows it, staff can create personal tokens with limited permissions and lifetime, and use `sxcli` to upload (resumable), download and share from scripts. Tokens never reach administration, and every action is audited.
 - **Automatic cleanup:** files of ended shares are deleted after the retention period, and expired sessions, verification codes and unsent mail are purged hourly.
 - **Interface:** the web UI is available in Traditional Chinese and English.
 

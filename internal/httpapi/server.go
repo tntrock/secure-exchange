@@ -13,6 +13,7 @@ import (
 	"golang.org/x/time/rate"
 
 	"github.com/tntrock/secure-exchange/internal/account"
+	"github.com/tntrock/secure-exchange/internal/apitoken"
 	"github.com/tntrock/secure-exchange/internal/audit"
 	"github.com/tntrock/secure-exchange/internal/auth"
 	"github.com/tntrock/secure-exchange/internal/blob"
@@ -37,6 +38,7 @@ type Deps struct {
 	Keys           *sxcrypto.Keyring
 	Store          blob.Store
 	Shares         *share.Service
+	Tokens         *apitoken.Service
 	Requests       *intake.Service
 	Forms          *forms.Service
 	Vendors        *vendor.Service
@@ -108,18 +110,22 @@ func (s *server) routes() *http.ServeMux {
 	mux.Handle("GET /api/activate/{token}", perIP(http.HandlerFunc(s.activateInfo)))
 	mux.Handle("POST /api/activate/{token}", perIP(http.HandlerFunc(s.activateStaff)))
 
-	mux.Handle("GET /api/me", s.requireAccount(s.me))
+	mux.Handle("GET /api/me", s.withToken("", s.requireAccount(s.me), s.me))
 	mux.Handle("GET /api/me/notifications", s.requireUser(s.getNotifyPrefs))
 	mux.Handle("PUT /api/me/notifications", s.requireUser(s.setNotifyPrefs))
-	mux.Handle("GET /api/files", s.requireUser(s.listFiles))
-	mux.Handle("GET /api/files/{id}/content", s.requireUser(s.downloadFile))
-	mux.Handle("DELETE /api/files/{id}", s.requireUser(s.deleteFile))
-	mux.Handle("POST /api/shares", s.requireUser(s.createShare))
-	mux.Handle("GET /api/shares", s.requireUser(s.listShares))
-	mux.Handle("GET /api/shares/{id}", s.requireUser(s.getShare))
-	mux.Handle("POST /api/shares/{id}/revoke", s.requireUser(s.revokeShare))
-	mux.Handle("POST /api/shares/{id}/recipients", s.requireUser(s.addRecipients))
-	mux.Handle("POST /api/shares/{id}/recipients/{rid}/revoke", s.requireUser(s.revokeRecipient))
+	// API tokens are managed from a signed-in session only; the routes that take one say so with userOrToken
+	mux.Handle("GET /api/me/tokens", s.requireUser(s.listTokens))
+	mux.Handle("POST /api/me/tokens", s.requireUser(s.createToken))
+	mux.Handle("DELETE /api/me/tokens/{id}", s.requireUser(s.deleteToken))
+	mux.Handle("GET /api/files", s.userOrToken(apitoken.FilesRead, s.listFiles))
+	mux.Handle("GET /api/files/{id}/content", s.userOrToken(apitoken.FilesRead, s.downloadFile))
+	mux.Handle("DELETE /api/files/{id}", s.userOrToken(apitoken.FilesWrite, s.deleteFile))
+	mux.Handle("POST /api/shares", s.userOrToken(apitoken.SharesWrite, s.createShare))
+	mux.Handle("GET /api/shares", s.userOrToken(apitoken.SharesRead, s.listShares))
+	mux.Handle("GET /api/shares/{id}", s.userOrToken(apitoken.SharesRead, s.getShare))
+	mux.Handle("POST /api/shares/{id}/revoke", s.userOrToken(apitoken.SharesWrite, s.revokeShare))
+	mux.Handle("POST /api/shares/{id}/recipients", s.userOrToken(apitoken.SharesWrite, s.addRecipients))
+	mux.Handle("POST /api/shares/{id}/recipients/{rid}/revoke", s.userOrToken(apitoken.SharesWrite, s.revokeRecipient))
 	// external recipients: no staff login
 	recipIP := func(h http.HandlerFunc) http.Handler {
 		return s.padded(rateLimit(s.rateKey, rate.Every(6*time.Second), 10)(h))
@@ -131,10 +137,10 @@ func (s *server) routes() *http.ServeMux {
 	mux.Handle("GET /api/s/{token}/files/{fid}/content", s.requireRecipient(s.recipientDownload))
 	mux.HandleFunc("POST /api/s/{token}/logout", s.recipientLogout)
 	// upload requests: staff, then external uploaders (no staff login)
-	mux.Handle("POST /api/requests", s.requireUser(s.createRequest))
-	mux.Handle("GET /api/requests", s.requireUser(s.listRequests))
-	mux.Handle("GET /api/requests/{id}", s.requireUser(s.getRequest))
-	mux.Handle("POST /api/requests/{id}/revoke", s.requireUser(s.revokeRequest))
+	mux.Handle("POST /api/requests", s.userOrToken(apitoken.RequestsWrite, s.createRequest))
+	mux.Handle("GET /api/requests", s.userOrToken(apitoken.RequestsRead, s.listRequests))
+	mux.Handle("GET /api/requests/{id}", s.userOrToken(apitoken.RequestsRead, s.getRequest))
+	mux.Handle("POST /api/requests/{id}/revoke", s.userOrToken(apitoken.RequestsWrite, s.revokeRequest))
 	mux.HandleFunc("GET /api/r/{token}", s.uploaderLanding)
 	mux.Handle("POST /api/r/{token}/code", recipIP(s.uploaderCode))
 	mux.Handle("POST /api/r/{token}/verify", recipIP(s.uploaderVerify))
@@ -142,18 +148,18 @@ func (s *server) routes() *http.ServeMux {
 	mux.HandleFunc("POST /api/r/{token}/logout", s.uploaderLogout)
 	// forms: staff, admins, then respondents (no staff login)
 	mux.Handle("POST /api/forms", s.requireUser(s.createForm))
-	mux.Handle("GET /api/forms", s.requireUser(s.listForms))
-	mux.Handle("GET /api/forms/{id}", s.requireUser(s.getForm))
+	mux.Handle("GET /api/forms", s.userOrToken(apitoken.FormsRead, s.listForms))
+	mux.Handle("GET /api/forms/{id}", s.userOrToken(apitoken.FormsRead, s.getForm))
 	mux.Handle("PUT /api/forms/{id}", s.requireUser(s.updateForm))
 	mux.Handle("DELETE /api/forms/{id}", s.requireUser(s.deleteForm))
 	mux.Handle("POST /api/forms/{id}/close", s.requireUser(s.closeForm))
 	mux.Handle("POST /api/forms/{id}/copy", s.requireUser(s.copyForm))
-	mux.Handle("GET /api/forms/{id}/responses", s.requireUser(s.listResponses(false)))
-	mux.Handle("GET /api/forms/{id}/responses/{rid}", s.requireUser(s.getResponse(false)))
+	mux.Handle("GET /api/forms/{id}/responses", s.userOrToken(apitoken.FormsRead, s.listResponses(false)))
+	mux.Handle("GET /api/forms/{id}/responses/{rid}", s.userOrToken(apitoken.FormsRead, s.getResponse(false)))
 	mux.Handle("DELETE /api/forms/{id}/responses/{rid}", s.requireUser(s.deleteResponse))
 	mux.Handle("POST /api/forms/{id}/responses/{rid}/files/{fid}/save", s.requireUser(s.saveFormFile))
-	mux.Handle("GET /api/forms/{id}/summary", s.requireUser(s.formSummary(false)))
-	mux.Handle("GET /api/forms/{id}/export", s.requireUser(s.exportForm(false)))
+	mux.Handle("GET /api/forms/{id}/summary", s.userOrToken(apitoken.FormsRead, s.formSummary(false)))
+	mux.Handle("GET /api/forms/{id}/export", s.userOrToken(apitoken.FormsRead, s.exportForm(false)))
 	mux.Handle("GET /api/admin/forms", s.requireAdmin(s.adminListForms))
 	mux.Handle("GET /api/admin/forms/{id}", s.requireAdmin(s.adminGetForm))
 	mux.Handle("POST /api/admin/forms/{id}/close", s.requireAdmin(s.adminCloseForm))
@@ -173,7 +179,7 @@ func (s *server) routes() *http.ServeMux {
 	mux.Handle("GET /api/admin/audit/export", s.requireAdmin(s.auditExport))
 	mux.Handle("POST /api/admin/audit/verify", s.requireAdmin(s.auditVerify))
 	mux.Handle("GET /api/admin/audit/forwarding", s.requireAdmin(s.auditForwarding))
-	mux.Handle("GET /api/shares/{id}/audit", s.requireUser(s.shareAudit(false)))
+	mux.Handle("GET /api/shares/{id}/audit", s.userOrToken(apitoken.SharesRead, s.shareAudit(false)))
 	mux.Handle("GET /api/admin/shares/{id}/audit", s.requireAdmin(s.shareAudit(true)))
 	mux.Handle("GET /api/admin/shares", s.requireAdmin(s.adminListShares))
 	mux.Handle("GET /api/admin/shares/{id}", s.requireAdmin(s.adminGetShare))
@@ -206,7 +212,7 @@ func (s *server) routes() *http.ServeMux {
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) { writeJSON(w, http.StatusNotFound, errBody("not_found")) })
 	mux.Handle("/", webui.Handler())
 	if s.Uploads != nil {
-		mux.Handle("/api/uploads/", s.requireUser(s.Uploads.ServeHTTP))
+		mux.Handle("/api/uploads/", s.userOrToken(apitoken.FilesWrite, s.Uploads.ServeHTTP))
 		// only creating an upload is limited; HEAD/PATCH/DELETE/OPTIONS on an existing one are bounded by the
 		// uploader session and the per-upload lock, and a multi-file upload sends many of them
 		perIPUpload := rateLimit(s.rateKey, rate.Every(time.Second), 120)

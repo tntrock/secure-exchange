@@ -514,6 +514,7 @@ AD 帳號刪除後重建（`objectGUID` 改變、email 相同），或 email 轉
 | 設定 | 說明 |
 |---|---|
 | 要求本機員工與管理員使用雙因素驗證（TOTP） | 只套用於本機員工與管理員，見「全站強制雙因素驗證」。 |
+| 個人 API token 最長有效天數（0＝不開放） | 0 至 365，預設 `0`（不開放）。填寫天數後，員工可在「設定 → API token」為自己的程式建立 token，見下方「API token」。 |
 
 **分享**
 
@@ -558,6 +559,17 @@ AD 帳號刪除後重建（`objectGUID` 改變、email 相同），或 email 轉
 表單的附件同樣受「外部上傳」的副檔名與大小限制、「允許外部使用者連線的網路」與儲存配額（算在表單擁有者身上）約束，並經病毒掃描。
 
 欄位上限：網域各最多 200 個、副檔名最多 200 個、網路最多 100 個。網域與副檔名會自動轉成小寫並去除重複；副檔名只能包含英文字母與數字。格式有誤時，頁面會在該欄位旁顯示錯誤，整份規則不會儲存。
+
+### API token
+
+token 以建立者的身分操作，但只能做建立時勾選的事（列出與下載檔案、上傳與刪除檔案、分享、上傳請求、讀取表單），**無法使用任何管理員功能、帳號設定或建立新的 token**，管理員本人的 token 也一樣。
+
+- 規則對既有 token 同樣生效：改成 `0` 會立即停用全部 token；縮短天數時，建立至今已超過新天數的 token 立即失效。
+- 停用帳號、重設雙因素驗證會刪除該使用者的所有 token，之後重新啟用帳號也不會恢復。
+- 網域帳號（LDAP/AD）的 token 和登入一樣每 15 分鐘向目錄重新確認；帳號已不在目錄時刪除，目錄暫時連不上時拒絕但保留。
+- 單一登入（OIDC）帳號的 token 最長 30 天，因為系統無法向身分提供者確認該人員是否仍在職。人員離職時請一併在本系統停用帳號。
+- 開啟「要求雙因素驗證」後，尚未設定的本機帳號其 token 也會被拒絕。
+- 建立 token 時系統會寄信通知本人。稽核紀錄有 `token.create` 與 `token.delete`；用 token 做的每個動作，`detail.api_token` 會記錄是哪一個 token。
 
 ### 對員工分享選項的影響
 
@@ -727,6 +739,7 @@ worker 會用 LibreOffice、poppler 與 FFmpeg 處理不受信任的檔案，因
 | 上傳請求 | `request.create`、`request.revoke`、`request.otp.request`、`request.otp.verify` |
 | 表單 | `form.create`、`form.update`、`form.copy`、`form.close`、`form.delete`、`form.otp.request`、`form.otp.verify`、`form.open`（開啟公開表單）、`form.submit`（含驗證失敗的欄位名稱，不含答案）、`form.admin_view`（管理員開啟他人的表單）、`form.response.view`（`detail.admin` 為 `true` 表示管理員檢視）、`form.response.delete`、`form.file.save`、`form.export`、`form.retention_delete` |
 | 使用者 | `user.create`、`user.activate`、`user.disable`、`user.enable`、`user.role`、`user.totp_reset`、`user.reinvite` |
+| API token | `token.create`、`token.delete`；經由 token 的其他動作在 `detail.api_token` 記錄 token 的 ID |
 | 廠商 | `vendor.create`、`vendor.approve`、`vendor.reject`、`vendor.disable`、`vendor.enable`、`vendor.expiry`、`vendor.reinvite`、`vendor.activate` |
 | 溯源與稽核 | `trace.lookup`、`audit.export`、`audit.verify` |
 | 強制規則 | `rules.update`（含修改前後的規則）、`file.retention_delete`（自動清除，`actor_type` 為 `system`） |

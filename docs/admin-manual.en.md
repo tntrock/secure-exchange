@@ -514,6 +514,7 @@ Administrators can set site-wide rules in the web UI that are enforced on all st
 | Setting | Description |
 |---|---|
 | Require two-factor authentication for local staff and administrators | Applies only to local staff and administrators; see "Site-wide mandatory two-factor authentication". |
+| Longest life of personal API tokens (days, 0 = not allowed) | 0 to 365, default `0` (not allowed). With a number set, staff can create tokens for their own scripts under "Settings → API tokens"; see "API tokens" below. |
 
 **Sharing**
 
@@ -558,6 +559,17 @@ Administrators can set site-wide rules in the web UI that are enforced on all st
 Form attachments are also bound by the "External uploads" extension and size limits, the "Allowed networks for external users" list and the storage quota (charged to the form owner), and are virus-scanned.
 
 Field limits: at most 200 domains each, 200 extensions and 100 networks. Domains and extensions are lowercased and de-duplicated automatically; extensions may contain only letters and digits. If the format is wrong, the page shows an error next to the field and the whole rule set is not saved.
+
+### API tokens
+
+A token acts as the person who made it, limited to what they ticked when creating it (list and download files, upload and delete files, shares, upload requests, reading forms). It **never reaches administration, account settings or token management**, not even an administrator's own token.
+
+- The rule also binds existing tokens: `0` stops all of them at once, and with a shorter limit every token already older than that stops working.
+- Disabling an account or resetting its two-factor authentication deletes all its tokens; enabling the account again does not bring them back.
+- Tokens of domain accounts (LDAP/AD) are re-checked with the directory every 15 minutes, like sessions. If the account is gone the tokens are deleted; if the directory cannot be reached they are refused but kept.
+- Tokens of single sign-on (OIDC) accounts last at most 30 days, because the system cannot ask the identity provider whether the person still works there. When someone leaves, also disable their account here.
+- With "Require two-factor authentication" on, tokens of local accounts that have not set it up are refused too.
+- The owner is notified by email when a token is created. The audit log has `token.create` and `token.delete`, and every action made with a token names it in `detail.api_token`.
 
 ### Effect on staff sharing options
 
@@ -727,6 +739,7 @@ Common event types:
 | Upload requests | `request.create`, `request.revoke`, `request.otp.request`, `request.otp.verify` |
 | Forms | `form.create`, `form.update`, `form.copy`, `form.close`, `form.delete`, `form.otp.request`, `form.otp.verify`, `form.open` (a public form opened), `form.submit` (with the failing field name on a validation error, never the answers), `form.admin_view` (an administrator opened someone else's form), `form.response.view` (`detail.admin` is `true` for an administrator's view), `form.response.delete`, `form.file.save`, `form.export`, `form.retention_delete` |
 | Users | `user.create`, `user.activate`, `user.disable`, `user.enable`, `user.role`, `user.totp_reset`, `user.reinvite` |
+| API tokens | `token.create`, `token.delete`; any other action made with a token carries its ID in `detail.api_token` |
 | Vendors | `vendor.create`, `vendor.approve`, `vendor.reject`, `vendor.disable`, `vendor.enable`, `vendor.expiry`, `vendor.reinvite`, `vendor.activate` |
 | Tracing and audit | `trace.lookup`, `audit.export`, `audit.verify` |
 | Mandatory rules | `rules.update` (includes the rules before and after), `file.retention_delete` (automatic cleanup, `actor_type` is `system`) |

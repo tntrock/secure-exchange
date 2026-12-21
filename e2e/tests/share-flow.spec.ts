@@ -71,3 +71,44 @@ test("share → verify → view → download → trace", async ({ staff, uniqueE
     await expect(hit.first()).toBeVisible();
   }
 });
+
+test("edit a share: swap the file and cap the views while a recipient has it open", async ({ staff, uniqueEmail, newContext }, testInfo) => {
+  const owner = await staff("editor");
+  const recipient = uniqueEmail("reader");
+  const [wrong, right] = ["wrong", "right"].map((n) => `${n}-${testInfo.testId}.txt`);
+  await owner.page.locator('input[type="file"]').setInputFiles([wrong, right].map((name) => ({ name, mimeType: "text/plain", buffer: Buffer.from(name) })));
+  await expect(owner.page.getByRole("row").filter({ hasText: right })).toBeVisible();
+  await owner.page.getByRole("checkbox", { name: wrong }).check();
+  const since = new Date();
+  await owner.page.getByRole("button", { name: /^Create share/ }).click();
+  const dlg = owner.page.getByRole("dialog", { name: "Create share" });
+  await dlg.getByLabel(/^Recipients/).fill(recipient);
+  await dlg.getByLabel("Allow download").check();
+  await dlg.getByLabel("Watermark").uncheck();
+  await dlg.getByRole("button", { name: "Create", exact: true }).click();
+  await expect(owner.page).toHaveURL(/\/shares\/[^/]+$/);
+
+  const link = extractLink((await waitForMail(recipient, { since, subject: /securely shared|安全分享/ })).text, /^\/s\//);
+  const rp = await (await newContext()).newPage();
+  await rp.goto(link);
+  await rp.getByLabel("Your email").fill(recipient);
+  const beforeCode = new Date();
+  await rp.getByRole("button", { name: "Send code" }).click();
+  await rp.getByLabel("6-digit code").fill(extractCode((await waitForMail(recipient, { since: beforeCode, subject: /verification code|驗證碼/ })).text));
+  await rp.getByRole("button", { name: "Verify" }).click();
+  await expect(rp.getByRole("row").filter({ hasText: wrong })).toBeVisible();
+
+  await owner.page.getByRole("button", { name: "Edit" }).click();
+  const form = owner.page.getByRole("form", { name: "Edit share" });
+  await form.getByLabel(wrong).uncheck();
+  await form.getByLabel(right).check();
+  await form.getByLabel(/^Max views/).fill("5");
+  await form.getByRole("button", { name: "Save changes" }).click();
+  await expect(form).toBeHidden();
+  await expect(owner.page.getByText("Views: 1 / 5")).toBeVisible();
+  await expect(owner.page.getByRole("listitem").filter({ hasText: right })).toBeVisible();
+
+  await rp.reload();
+  await expect(rp.getByRole("row").filter({ hasText: right })).toBeVisible();
+  await expect(rp.getByRole("row").filter({ hasText: wrong })).toHaveCount(0);
+});

@@ -30,6 +30,7 @@ const (
 	ActTraceLookup = "trace.lookup"
 
 	ActShareCreate          = "share.create"
+	ActShareUpdate          = "share.update"
 	ActShareRevoke          = "share.revoke"
 	ActShareRecipientAdd    = "share.recipient.add"
 	ActShareRecipientRevoke = "share.recipient.revoke"

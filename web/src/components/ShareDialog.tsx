@@ -3,16 +3,12 @@ import { useModal } from "../useModal";
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { api, ApiError, type FileInfo } from "../api";
+import { toLocalInput } from "../localInput";
 import VendorPicker from "./VendorPicker";
 
 const lines = (s: string) => s.split(/[\n,]/).map((x) => x.trim()).filter(Boolean);
 
-// datetime-local wants local "YYYY-MM-DDTHH:mm".
-const localDefault = (days = 7) => {
-  const d = new Date(Date.now() + days * 864e5);
-  d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
-  return d.toISOString().slice(0, 16);
-};
+const localDefault = (days = 7) => toLocalInput(new Date(Date.now() + days * 864e5));
 
 const OFFICE = /\.(docx?|odt|rtf|xlsx?|ods|pptx?|odp)$/i;
 

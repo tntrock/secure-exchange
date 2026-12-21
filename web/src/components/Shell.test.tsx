@@ -82,3 +82,9 @@ test("version footer only for admins", () => {
   show("user", "9.9.9");
   expect(screen.queryByText("v9.9.9")).toBeNull();
 });
+
+test("the admin menu shows how many alerts are open", async () => {
+  vi.stubGlobal("fetch", vi.fn(async (u: string) => new Response(JSON.stringify(u.includes("alerts") ? { open: 3, alerts: [] } : {}))));
+  render(<MemoryRouter><Shell role="admin">x</Shell></MemoryRouter>);
+  expect(await screen.findByRole("link", { name: `${i18n.t("nav.alerts")} (3)` })).toBeTruthy();
+});

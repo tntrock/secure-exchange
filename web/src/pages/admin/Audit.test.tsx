@@ -85,3 +85,12 @@ test("stale response from an earlier filter does not overwrite the latest", asyn
   expect(screen.queryByText("who1@x.com")).toBeNull();
   expect(screen.queryByText("who0@x.com")).toBeNull();
 });
+
+test("a link from the alerts page filters by its actor at once", async () => {
+  const f = vi.fn(async (_u: string) => json({ entries: [row(1)], next_before: 0 }));
+  vi.stubGlobal("fetch", f);
+  render(<MemoryRouter initialEntries={["/admin/audit?actor=bob%40x.com"]}><Audit /></MemoryRouter>);
+  await screen.findByText("who1@x.com");
+  expect(f.mock.calls[0][0]).toContain("actor=bob%40x.com");
+  expect((screen.getByLabelText(i18n.t("audit.actor")) as HTMLInputElement).value).toBe("bob@x.com");
+});

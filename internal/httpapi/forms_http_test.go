@@ -362,6 +362,11 @@ func TestFormsHTTPListedFlow(t *testing.T) {
 		t.Fatal(all)
 	}
 	admin.must(200, "GET", "/api/admin/forms/"+f.ID, nil, nil)
+	var opened int
+	if err := e.pool.QueryRow(context.Background(), `SELECT count(*) FROM audit_log WHERE action = $1 AND target_id = $2 AND detail->>'admin' = 'true'`,
+		audit.ActFormAdminView, f.ID).Scan(&opened); err != nil || opened != 1 {
+		t.Fatal("admin opening a form not audited:", opened, err)
+	}
 	admin.must(200, "GET", "/api/admin/forms/"+f.ID+"/responses", nil, nil)
 	admin.must(200, "GET", "/api/admin/forms/"+f.ID+"/responses/"+rid, nil, nil)
 	admin.must(200, "GET", "/api/admin/forms/"+f.ID+"/summary", nil, nil)

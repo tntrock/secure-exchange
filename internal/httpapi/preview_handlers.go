@@ -9,8 +9,10 @@ import (
 	"log/slog"
 	"math"
 	"net/http"
+	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -173,13 +175,13 @@ func index(w http.ResponseWriter, s string) (int, bool) {
 
 // mark returns the recipient's (or, for an admin view, the admin's) watermark for fid (ok=false: don't draw one). It records the
 // (session, file) trace on first use, and the file.view audit entry when the trace is new;
-// unwatermarked views are traced too (from item 0 only) so file.view has one dedupe:
-// watermark=false still creates a trace code, it is just never drawn.
-func (s *server) mark(r *http.Request, a *share.Access, fid uuid.UUID, n int) (preview.Mark, bool, error) {
+// unwatermarked views are traced too, whichever item comes first (a client may skip item 0), so file.view
+// has one dedupe: watermark=false still creates a trace code, it is just never drawn.
+func (s *server) mark(r *http.Request, a *share.Access, fid uuid.UUID) (preview.Mark, bool, error) {
 	if v := adminViewer(r); v != nil && a == nil {
 		return preview.Mark{Email: v.Email, IP: s.ip(r), At: time.Now().UTC(), Code: "ADMIN"}, true, nil
 	}
-	if a == nil || !a.Share.Watermark && n != 0 {
+	if a == nil {
 		return preview.Mark{}, false, nil
 	}
 	ip := s.ip(r)
@@ -200,6 +202,27 @@ func (s *server) mark(r *http.Request, a *share.Access, fid uuid.UUID, n int) (p
 		s.record(r, ev)
 	}
 	return preview.Mark{Email: a.Recipient.Email, IP: ip, At: time.Now().UTC(), Code: code}, a.Share.Watermark, nil
+}
+
+// renderSlots bounds the page images decoded in memory at once (a 4096x4096 image is ~64 MB as RGBA, and
+// drawing the watermark holds two), so parallel page requests cannot exhaust the container's memory.
+// ponytail: per-process semaphore, like burnSlots
+var renderSlots = make(chan struct{}, max(4, runtime.NumCPU()))
+
+// renderWait is how long a request waits for a render slot before it gets 503 busy (a var for tests).
+var renderWait = 10 * time.Second
+
+// renderSlot takes a render slot, waiting up to wait; ok=false when none came free. release may be called more than once.
+func renderSlot(ctx context.Context, wait time.Duration) (release func(), ok bool) {
+	timer := time.NewTimer(wait)
+	defer timer.Stop()
+	select {
+	case renderSlots <- struct{}{}:
+		return sync.OnceFunc(func() { <-renderSlots }), true
+	case <-ctx.Done():
+	case <-timer.C:
+	}
+	return nil, false
 }
 
 func (s *server) previewPage(w http.ResponseWriter, r *http.Request, fid uuid.UUID, a *share.Access) {
@@ -230,12 +253,19 @@ func (s *server) previewPage(w http.ResponseWriter, r *http.Request, fid uuid.UU
 		return
 	}
 	defer rs.Close()
+	release, ok := renderSlot(r.Context(), renderWait)
+	if !ok {
+		w.Header().Set("Retry-After", "2")
+		writeJSON(w, http.StatusServiceUnavailable, errBody("busy"))
+		return
+	}
+	defer release()
 	img, err := png.Decode(rs)
 	if err != nil {
 		s.viewErr(w, r, fid, err)
 		return
 	}
-	m, draw, err := s.mark(r, a, fid, n)
+	m, draw, err := s.mark(r, a, fid)
 	if err != nil {
 		s.viewErr(w, r, fid, err)
 		return
@@ -251,6 +281,7 @@ func (s *server) previewPage(w http.ResponseWriter, r *http.Request, fid uuid.UU
 		s.viewErr(w, r, fid, err)
 		return
 	}
+	release() // a slow reader must not hold the slot
 	w.Header().Set("Content-Type", "image/jpeg")
 	w.Write(buf.Bytes())
 }
@@ -304,7 +335,7 @@ func (s *server) previewSegment(w http.ResponseWriter, r *http.Request, fid uuid
 		return
 	}
 	defer rs.Close()
-	m, draw, err := s.mark(r, a, fid, n)
+	m, draw, err := s.mark(r, a, fid)
 	if err != nil {
 		s.viewErr(w, r, fid, err)
 		return

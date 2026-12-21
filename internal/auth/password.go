@@ -29,6 +29,16 @@ const (
 	minPwLen     = 12
 )
 
+// argonSlots bounds concurrent hashes: each needs argonMemory (64 MiB), and logins need no account, so
+// unbounded parallel attempts could exhaust the server's memory. Waiters queue; a hash takes ~0.1 s.
+var argonSlots = make(chan struct{}, 8)
+
+func argonKey(pw, salt []byte, t, m uint32, p uint8, n uint32) []byte {
+	argonSlots <- struct{}{}
+	defer func() { <-argonSlots }()
+	return argon2.IDKey(pw, salt, t, m, p, n)
+}
+
 // HashPassword returns a PHC-format argon2id hash.
 func HashPassword(pw string) (string, error) {
 	if len([]rune(pw)) < minPwLen {
@@ -38,7 +48,7 @@ func HashPassword(pw string) (string, error) {
 	if _, err := rand.Read(salt); err != nil {
 		return "", err
 	}
-	h := argon2.IDKey([]byte(pw), salt, argonTime, argonMemory, argonThreads, argonKeyLen)
+	h := argonKey([]byte(pw), salt, argonTime, argonMemory, argonThreads, argonKeyLen)
 	b64 := base64.RawStdEncoding
 	return fmt.Sprintf("$argon2id$v=%d$m=%d,t=%d,p=%d$%s$%s", argon2.Version, argonMemory, argonTime, argonThreads,
 		b64.EncodeToString(salt), b64.EncodeToString(h)), nil
@@ -65,6 +75,6 @@ func VerifyPassword(encoded, pw string) bool {
 	if err1 != nil || err2 != nil || len(want) == 0 || m > 1<<20 || t == 0 || t > 20 || th == 0 {
 		return false
 	}
-	got := argon2.IDKey([]byte(pw), salt, t, m, th, uint32(len(want))) //nolint:gosec // G115: len(want) is the stored hash length (32)
+	got := argonKey([]byte(pw), salt, t, m, th, uint32(len(want))) //nolint:gosec // G115: len(want) is the stored hash length (32)
 	return subtle.ConstantTimeCompare(got, want) == 1
 }

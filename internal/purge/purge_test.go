@@ -60,6 +60,15 @@ func TestOnceDeletesOnlyExpired(t *testing.T) {
 	exec(`INSERT INTO request_otps (id, uploader_id, code_hash, expires_at) VALUES
 		($3, $1, '\x', `+old+`), ($4, $2, '\x', `+live+`)`, upOld, upLive, uuid.New(), uuid.New())
 
+	formID, rsOld, rsLive := uuid.New(), uuid.New(), uuid.New()
+	exec(`INSERT INTO forms (id, owner_id, token_hash, token_sealed, title, mode, fields, expires_at, max_responses)
+		VALUES ($1, $2, '\x0d', '\x', 't', 'listed', '[]', `+live+`, 1)`, formID, user)
+	exec(`INSERT INTO form_respondents (id, form_id, email) VALUES ($1, $3, 'p1@x.test'), ($2, $3, 'p2@x.test')`, rsOld, rsLive, formID)
+	exec(`INSERT INTO form_sessions (token_hash, form_id, respondent_id, ip, user_agent, expires_at) VALUES
+		('\x01', $1, $2, '', '', `+old+`), ('\x02', $1, NULL, '', '', `+live+`)`, formID, rsOld)
+	exec(`INSERT INTO form_otps (id, respondent_id, code_hash, expires_at) VALUES
+		($3, $1, '\x', `+old+`), ($4, $2, '\x', `+live+`)`, rsOld, rsLive, uuid.New(), uuid.New())
+
 	// outbox: dead+old (gone), dead but young, still retrying, sent+old-created (left to the mailer)
 	exec(`INSERT INTO mail_outbox (id, to_addr, body_sealed, attempts, created_at) VALUES
 		($1, 'a', '\x', $4, now() - interval '31 days'),
@@ -73,14 +82,14 @@ func TestOnceDeletesOnlyExpired(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := map[string]int64{"sessions": 1, "share_sessions": 1, "request_sessions": 1,
-		"share_otps": 1, "request_otps": 1, "mail_outbox": 1, "vendor_share_views": 1}
+		"share_otps": 1, "request_otps": 1, "form_sessions": 1, "form_otps": 1, "mail_outbox": 1, "vendor_share_views": 1}
 	for k, v := range want {
 		if got[k] != v {
 			t.Errorf("deleted %s = %d, want %d", k, got[k], v)
 		}
 	}
 	for table, n := range map[string]int{"sessions": 2, "share_sessions": 1, "request_sessions": 1,
-		"share_otps": 1, "request_otps": 1, "mail_outbox": 3, "vendor_share_views": 1} {
+		"share_otps": 1, "request_otps": 1, "form_sessions": 1, "form_otps": 1, "mail_outbox": 3, "vendor_share_views": 1} {
 		if c := count(t, pool, table); c != n {
 			t.Errorf("%s left = %d, want %d", table, c, n)
 		}

@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/tntrock/secure-exchange/internal/mail/mailtest"
+	"github.com/tntrock/secure-exchange/internal/otp"
 )
 
 var (
@@ -68,7 +69,7 @@ func TestCodeFlow(t *testing.T) {
 		t.Fatalf("mail sent to an unlisted address (%d -> %d)", before, n)
 	}
 	code := e.code(t, tok, "bob@x.com")
-	for i := 0; i < otpAttempts; i++ {
+	for i := 0; i < otp.Attempts; i++ {
 		if _, _, err := e.svc.VerifyCode(ctx, tok, "bob@x.com", wrong(code), ip1, "ua"); !errors.Is(err, ErrBadCode) {
 			t.Fatalf("wrong code %d: %v", i, err)
 		}
@@ -117,7 +118,7 @@ func TestRequestCodeLimits(t *testing.T) {
 	e := setup(t)
 	ctx := context.Background()
 	_, tok := e.newRequest(t, nil, "bob@x.com")
-	for i := 0; i < otpsPerHour; i++ {
+	for i := 0; i < otp.PerHour; i++ {
 		e.code(t, tok, "bob@x.com")
 	}
 	if sent, err := e.svc.RequestCode(ctx, tok, "bob@x.com", ip1); sent || err != nil {
@@ -129,7 +130,7 @@ func TestCodeExpires(t *testing.T) {
 	e := setup(t)
 	_, tok := e.newRequest(t, nil, "bob@x.com")
 	code := e.code(t, tok, "bob@x.com")
-	e.now = e.now.Add(otpTTL + time.Second)
+	e.now = e.now.Add(otp.TTL + time.Second)
 	if _, _, err := e.svc.VerifyCode(context.Background(), tok, "bob@x.com", code, ip1, "ua"); !errors.Is(err, ErrBadCode) {
 		t.Fatalf("expired code: %v", err)
 	}
@@ -338,9 +339,9 @@ func TestRequestCodeDailyCap(t *testing.T) {
 	if err := e.pool.QueryRow(ctx, `SELECT id FROM request_uploaders`).Scan(&uid); err != nil {
 		t.Fatal(err)
 	}
-	// otpsPerDay codes spread over the day, none within the last hour
+	// otp.PerDay codes spread over the day, none within the last hour
 	if _, err := e.pool.Exec(ctx, `INSERT INTO request_otps (id, uploader_id, code_hash, expires_at, used_at, created_at)
-		SELECT gen_random_uuid(), $1, '\x00', now(), now(), now() - interval '5 hours' FROM generate_series(1, $2)`, uid, otpsPerDay); err != nil {
+		SELECT gen_random_uuid(), $1, '\x00', now(), now(), now() - interval '5 hours' FROM generate_series(1, $2)`, uid, otp.PerDay); err != nil {
 		t.Fatal(err)
 	}
 	before := len(mailtest.Messages(t, e.pool, e.keys))

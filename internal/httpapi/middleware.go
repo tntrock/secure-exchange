@@ -19,10 +19,13 @@ const cookieName = "sx_session"
 func securityHeaders(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
-		h.Set("Content-Security-Policy", "default-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; frame-ancestors 'none'")
+		h.Set("Content-Security-Policy", "default-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'")
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Referrer-Policy", "no-referrer")
 		h.Set("Strict-Transport-Security", "max-age=31536000")
+		if strings.HasPrefix(r.URL.Path, "/api/") { // names, addresses, answers: never in a browser or proxy cache
+			h.Set("Cache-Control", "private, no-store")
+		}
 		next.ServeHTTP(w, r)
 	})
 }
@@ -63,7 +66,7 @@ func ClientIP(r *http.Request, trusted []netip.Prefix) string {
 	return peer.String()
 }
 
-// limiterSweepAt is the bucket count above which allow drops fully refilled buckets.
+// limiterSweepAt is the smallest bucket count above which allow drops fully refilled buckets.
 const limiterSweepAt = 10000
 
 // limiter is a keyed token-bucket set.
@@ -71,23 +74,25 @@ const limiterSweepAt = 10000
 type limiter struct {
 	mu    sync.Mutex
 	m     map[string]*rate.Limiter
+	sweep int // len(m) that triggers the next sweep
 	r     rate.Limit
 	burst int
 }
 
 func newLimiter(r rate.Limit, burst int) *limiter {
-	return &limiter{m: map[string]*rate.Limiter{}, r: r, burst: burst}
+	return &limiter{m: map[string]*rate.Limiter{}, sweep: limiterSweepAt, r: r, burst: burst}
 }
 
 func (l *limiter) allow(key string) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	if len(l.m) > limiterSweepAt { // drop buckets that have fully refilled; they equal fresh ones
+	if len(l.m) > l.sweep { // drop buckets that have fully refilled; they equal fresh ones
 		for k, v := range l.m {
 			if v.Tokens() >= float64(l.burst) {
 				delete(l.m, k)
 			}
 		}
+		l.sweep = max(limiterSweepAt, 2*len(l.m)) // amortised: a flood of live keys must not cost a full scan per call
 	}
 	lim, ok := l.m[key]
 	if !ok {

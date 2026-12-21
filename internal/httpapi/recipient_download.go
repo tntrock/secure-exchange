@@ -235,6 +235,13 @@ func (s *server) writeMarked(ctx context.Context, cw io.Writer, w http.ResponseW
 				return nil, err
 			}
 			defer rc.Close()
+			// held per page, never while writing to the client; part of the file may be sent already, so running
+			// out of time aborts the download instead of answering busy
+			release, ok := renderSlot(ctx, markWait)
+			if !ok {
+				return nil, errors.New("no render slot")
+			}
+			defer release()
 			img, err := png.Decode(rc)
 			if err != nil {
 				return nil, err

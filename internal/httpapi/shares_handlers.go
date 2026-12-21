@@ -2,10 +2,12 @@ package httpapi
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -119,17 +121,8 @@ func (s *server) createShare(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u := auth.UserFrom(r.Context())
-	if s.Mark.Policy == "block" && in.AllowDownload && in.Watermark {
-		bad, err := s.unmarkable(r.Context(), u.ID, in.FileIDs)
-		if err != nil {
-			slog.Error("unmarkable check", "err", err)
-			writeJSON(w, http.StatusInternalServerError, errBody("internal"))
-			return
-		}
-		if len(bad) > 0 {
-			writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"error": "unmarkable", "file_ids": bad})
-			return
-		}
+	if in.AllowDownload && in.Watermark && s.refuseUnmarkable(w, r, u.ID, in.FileIDs) {
+		return
 	}
 	// read first: a failure after Create would 500 on a share that already exists and was mailed
 	rl, err := s.Rules.Get(r.Context())
@@ -146,6 +139,93 @@ func (s *server) createShare(w http.ResponseWriter, r *http.Request) {
 	}
 	s.record(r, s.shareEvent(u, audit.ActShareCreate, sh.ID, map[string]any{"recipient_count": len(sh.Recipients), "file_count": len(sh.Files)}))
 	writeJSON(w, http.StatusCreated, shareDetail(sh, rl))
+}
+
+// refuseUnmarkable answers 422 (or 500) and returns true when the policy blocks watermarked downloads of a file
+// that cannot carry a mark and ids has one.
+func (s *server) refuseUnmarkable(w http.ResponseWriter, r *http.Request, owner uuid.UUID, ids []uuid.UUID) bool {
+	if s.Mark.Policy != "block" {
+		return false
+	}
+	bad, err := s.unmarkable(r.Context(), owner, ids)
+	if err != nil {
+		slog.Error("unmarkable check", "err", err)
+		writeJSON(w, http.StatusInternalServerError, errBody("internal"))
+		return true
+	}
+	if len(bad) > 0 {
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"error": "unmarkable", "file_ids": bad})
+		return true
+	}
+	return false
+}
+
+// updateShare replaces a share's files, expiry and view cap. All three are always sent, so a missing
+// max_views cannot be mistaken for "unlimited".
+func (s *server) updateShare(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathUUID(w, r, "id")
+	if !ok {
+		return
+	}
+	var in struct {
+		FileIDs   []uuid.UUID     `json:"file_ids"`
+		ExpiresAt time.Time       `json:"expires_at"`
+		MaxViews  json.RawMessage `json:"max_views"`
+	}
+	if !readJSONMax(w, r, &in, 64<<10) {
+		return
+	}
+	var maxViews *int
+	if len(in.MaxViews) == 0 || json.Unmarshal(in.MaxViews, &maxViews) != nil {
+		shareErr(w, &share.ValidationError{Field: "max_views", Code: "required"})
+		return
+	}
+	u := auth.UserFrom(r.Context())
+	sh, err := s.Shares.Get(r.Context(), u.ID, id)
+	if err != nil {
+		shareErr(w, err)
+		return
+	}
+	rl, err := s.Rules.Get(r.Context())
+	if err != nil {
+		slog.Error("rules", "err", err)
+		writeJSON(w, http.StatusInternalServerError, errBody("internal"))
+		return
+	}
+	if sh.AllowDownload && !rl.ForbidDownload && (sh.Watermark || rl.ForceWatermark) {
+		added := slices.DeleteFunc(slices.Clone(in.FileIDs), func(f uuid.UUID) bool {
+			return slices.ContainsFunc(sh.Files, func(x share.ShareFile) bool { return x.ID == f })
+		})
+		if s.refuseUnmarkable(w, r, u.ID, added) {
+			return
+		}
+	}
+	ch, err := s.Shares.Update(r.Context(), u.ID, id, share.UpdateInput{FileIDs: in.FileIDs, ExpiresAt: in.ExpiresAt, MaxViews: maxViews})
+	if err != nil {
+		shareErr(w, err)
+		return
+	}
+	if !ch.None() {
+		detail := map[string]any{}
+		if ch.ExpiresAt != nil {
+			detail["expires_at"], detail["expires_at_before"] = ts(ch.ExpiresAt), ts(&sh.ExpiresAt)
+		}
+		if ch.MaxViewsSet {
+			detail["max_views"], detail["max_views_before"] = ch.MaxViews, sh.MaxViews
+		}
+		if len(ch.FilesAdded) > 0 {
+			detail["files_added"] = ch.FilesAdded
+		}
+		if len(ch.FilesRemoved) > 0 {
+			detail["files_removed"] = ch.FilesRemoved
+		}
+		s.record(r, s.shareEvent(u, audit.ActShareUpdate, id, detail))
+	}
+	if sh, err = s.Shares.Get(r.Context(), u.ID, id); err != nil {
+		shareErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, shareDetail(sh, rl))
 }
 
 func (s *server) listShares(w http.ResponseWriter, r *http.Request) {

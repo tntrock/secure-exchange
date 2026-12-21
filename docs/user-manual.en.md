@@ -219,6 +219,7 @@ Click "My shares" at the top to see all your shares, with creation time, expiry,
 - **Files**: the files in the share.
 - **Recipients**: when each recipient first opened the share and last accessed it. Vendor recipients carry a "Vendor" badge.
 - **Add recipients**: add email recipients or vendors to a share that has not expired; they receive their own invitation emails.
+- **Edit**: change the expiry, the view limit and the files in the share (add, remove or replace). The link and the recipients stay the same and nobody is emailed; recipients see the change the next time they load the page, and a removed file can no longer be opened at once. Extending an expired share makes its original link work again; a revoked share cannot be edited. Views already used are not reset.
 - **Revoke** (a single recipient): cancels only that recipient's access.
 - **Revoke entire share**: all recipients lose access immediately, and anyone currently viewing is disconnected.
 - **Activity history**: the share's access history (latest 200 entries): who opened, viewed or downloaded which file, and when.

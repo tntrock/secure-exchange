@@ -2,16 +2,11 @@ import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { api, ApiError, type FieldType, type FormField, type FormMode, type FormNotify, type Rules } from "../../api";
+import { DEFAULT_MAX_DAYS, dayStr, daysFromNow, endOfDay } from "../../expiry";
 
 const TYPES: FieldType[] = ["short_text", "long_text", "single_choice", "multi_choice", "number", "date", "email", "file"];
 const MiB = 1048576;
-const MAX_DAYS = 30; // the server caps an expiry at SX_SHARE_MAX_DAYS (default 30)
 const lines = (s: string) => s.split(/[\n,]/).map((x) => x.trim()).filter(Boolean);
-const dayStr = (ms: number) => {
-  const d = new Date(ms);
-  d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
-  return d.toISOString().slice(0, 10);
-};
 
 // Editor state per field: list-like settings are edited as text.
 type Draft = { id?: string; type: FieldType; label: string; help: string; required: boolean; options: string; max_len: string; min: string; max: string; max_files: string; max_mb: string; exts: string };
@@ -51,7 +46,7 @@ export default function FormEdit() {
   const [mode, setMode] = useState<FormMode>("listed");
   const [emails, setEmails] = useState("");
   const [existing, setExisting] = useState<string[]>([]);
-  const [expires, setExpires] = useState(() => dayStr(Date.now() + 14 * 864e5));
+  const [expires, setExpires] = useState<string | null>(null); // null: untouched
   const [maxResponses, setMaxResponses] = useState("100");
   const [notify, setNotify] = useState<FormNotify | "">("");
   const [fields, setFields] = useState<Draft[]>([blank()]);
@@ -77,6 +72,8 @@ export default function FormEdit() {
     }, () => setErr({ field: "", msg: t("app.error") }));
   }, [id, t]);
 
+  const maxDays = rules?.share_max_days ?? DEFAULT_MAX_DAYS;
+  const expiresDay = expires ?? daysFromNow(Math.min(14, maxDays));
   const publicOff = rules?.forms_public === "off";
   const filesOff = mode === "public" && rules !== null && rules.forms_public !== "on";
   const setField = (i: number, p: Partial<Draft>) => setFields(fields.map((f, j) => (j === i ? { ...f, ...p } : f)));
@@ -93,11 +90,9 @@ export default function FormEdit() {
     ev.preventDefault();
     setErr(null);
     setBusy(true);
-    let ms = new Date(`${expires}T23:59:59`).getTime();
-    ms = Math.max(Math.min(ms, Date.now() + MAX_DAYS * 864e5 - 6e4), Date.now() + 36e5);
     const body = {
       title, description, mode, emails: mode === "listed" ? lines(emails) : [], fields: fields.map(toField),
-      expires_at: isNaN(ms) ? "" : new Date(ms).toISOString(), max_responses: Number(maxResponses), notify: notify || ("" as FormNotify),
+      expires_at: endOfDay(expiresDay, maxDays), max_responses: Number(maxResponses), notify: notify || ("" as FormNotify),
     };
     try {
       const f = id ? await api.updateForm(id, body) : await api.createForm(body);
@@ -146,7 +141,7 @@ export default function FormEdit() {
             {fieldErr("emails")}
           </>
         )}
-        <label>{t("forms.expiresOn")}<input type="date" value={expires} onChange={(e) => setExpires(e.target.value)} />{fieldErr("expires_at")}</label>
+        <label>{t("forms.expiresOn")}<input type="date" required min={daysFromNow(0)} max={daysFromNow(maxDays)} value={expiresDay} onChange={(e) => setExpires(e.target.value)} />{fieldErr("expires_at")}</label>
         <label>{t("forms.maxResponses")}
           <input type="number" min={1} max={rules?.forms_max_responses} value={maxResponses} onChange={(e) => setMaxResponses(e.target.value)} />
           {fieldErr("max_responses")}

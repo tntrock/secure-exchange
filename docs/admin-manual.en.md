@@ -516,6 +516,8 @@ Administrators can set site-wide rules in the web UI that are enforced on all st
 | Require two-factor authentication for local staff and administrators | Applies only to local staff and administrators; see "Site-wide mandatory two-factor authentication". |
 | Longest life of personal API tokens (days, 0 = not allowed) | 0 to 365, default `0` (not allowed). With a number set, staff can create tokens for their own scripts under "Settings → API tokens"; see "API tokens" below. |
 
+**Alerts**: the three settings are described in chapter 11, "Alerts".
+
 **Sharing**
 
 | Setting | Description |
@@ -739,12 +741,29 @@ Common event types:
 | Upload requests | `request.create`, `request.revoke`, `request.otp.request`, `request.otp.verify` |
 | Forms | `form.create`, `form.update`, `form.copy`, `form.close`, `form.delete`, `form.otp.request`, `form.otp.verify`, `form.open` (a public form opened), `form.submit` (with the failing field name on a validation error, never the answers), `form.admin_view` (an administrator opened someone else's form), `form.response.view` (`detail.admin` is `true` for an administrator's view), `form.response.delete`, `form.file.save`, `form.export`, `form.retention_delete` |
 | Users | `user.create`, `user.activate`, `user.disable`, `user.enable`, `user.role`, `user.totp_reset`, `user.reinvite` |
+| Alerts | `alert.raise` (the system found something), `alert.ack` (an administrator dealt with it) |
 | API tokens | `token.create`, `token.delete`; any other action made with a token carries its ID in `detail.api_token` |
 | Vendors | `vendor.create`, `vendor.approve`, `vendor.reject`, `vendor.disable`, `vendor.enable`, `vendor.expiry`, `vendor.reinvite`, `vendor.activate` |
 | Tracing and audit | `trace.lookup`, `audit.export`, `audit.verify` |
 | Mandatory rules | `rules.update` (includes the rules before and after), `file.retention_delete` (automatic cleanup, `actor_type` is `system`) |
 
 `actor_type` indicates the type of actor: `user` (staff, administrators), `vendor`, `recipient` (share recipients; a vendor viewing a share is also recorded as this type), `uploader` (uploaders of upload requests), `respondent` (form respondents; `public` on a public form), `system` (automatic system jobs, such as virus scanning).
+
+### Alerts
+
+Every minute the system checks new audit records. When it finds one of the following, it lists it on the "Alerts" page (the menu shows how many are open) and mails all administrators (at most one combined mail every 15 minutes):
+
+| What | Threshold (under "Rules → Alerts") |
+|---|---|
+| One person (staff, recipient or vendor) downloads or views many **different** files within an hour | 200 by default |
+| Many failed sign-ins or verification codes within an hour, for one account or from one IP | 30 by default |
+| A staff member or administrator signs in from a network not used in the last 180 days (a /24 for IPv4, a /48 for IPv6) | on by default |
+
+- `0` turns either of the first two off. The same alert about the same subject is listed once in 24 hours; only its count goes up.
+- A sign-in from a new network is mailed to **the account's owner**. Administrators are mailed only when the account is an administrator's; otherwise it is just listed. Turn it off if staff work from many places and get too many mails.
+- Alerts only inform: no account is disabled and no IP blocked. Click "Dealt with" once you have checked one.
+- Alerts are written to the audit log (`alert.raise`), so they reach your SIEM too; dealing with one is `alert.ack`.
+- After an upgrade only new events are looked at, not old records. Alerts dealt with are kept for 365 days.
 
 ### 11.1 Forwarding to a SIEM (syslog)
 

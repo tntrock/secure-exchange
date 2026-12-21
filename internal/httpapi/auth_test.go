@@ -22,6 +22,7 @@ import (
 	"github.com/pquerna/otp/totp"
 
 	"github.com/tntrock/secure-exchange/internal/account"
+	"github.com/tntrock/secure-exchange/internal/alert"
 	"github.com/tntrock/secure-exchange/internal/apitoken"
 	"github.com/tntrock/secure-exchange/internal/audit"
 	"github.com/tntrock/secure-exchange/internal/auth"
@@ -68,6 +69,7 @@ func newEnv(t *testing.T, mods ...func(*Deps)) *env {
 		Requests: intake.NewService(pool, mail.NewOutbox(pool, kr, &mail.Recorder{}), kr, "https://x.example", rs),
 		Vendors:  vendor.NewService(pool, e.users, auth.NewSessions(pool), mail.NewOutbox(pool, kr, &mail.Recorder{}), "https://x.example", "approval", rs),
 		Accounts: account.New(pool, e.users, auth.NewSessions(pool), mail.NewOutbox(pool, kr, &mail.Recorder{}), rs, "https://x.example"),
+		Alerts:   alert.New(pool, mail.NewOutbox(pool, kr, &mail.Recorder{}), rs, e.audit, "https://x.example"),
 		Tokens:   apitoken.New(pool, mail.NewOutbox(pool, kr, &mail.Recorder{}), rs, "https://x.example"),
 		Uploads: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			io.WriteString(w, auth.UserFrom(r.Context()).ID.String())

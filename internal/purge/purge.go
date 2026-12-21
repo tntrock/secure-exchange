@@ -18,6 +18,7 @@ const grace = "24 hours"
 var stmts = []struct{ table, sql string }{
 	{"sessions", `DELETE FROM sessions WHERE expires_at < now() - interval '` + grace + `'`},
 	{"api_tokens", `DELETE FROM api_tokens WHERE expires_at < now() - interval '` + grace + `'`},
+	{"alerts", `DELETE FROM alerts WHERE acked_at < now() - interval '365 days'`},
 	{"share_sessions", `DELETE FROM share_sessions WHERE expires_at < now() - interval '` + grace + `'`},
 	{"request_sessions", `DELETE FROM request_sessions WHERE expires_at < now() - interval '` + grace + `'`},
 	{"form_sessions", `DELETE FROM form_sessions WHERE expires_at < now() - interval '` + grace + `'`},

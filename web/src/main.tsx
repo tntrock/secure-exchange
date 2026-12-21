@@ -27,6 +27,7 @@ import Forms from "./pages/forms/Forms";
 import FormEdit from "./pages/forms/FormEdit";
 import FormDetail from "./pages/forms/FormDetail";
 import Fill from "./pages/form/Fill";
+import Alerts from "./pages/admin/Alerts";
 import AllForms from "./pages/admin/AllForms";
 import Access from "./pages/recipient/Access";
 import "./style.css";
@@ -55,6 +56,7 @@ createRoot(document.getElementById("root")!).render(
         <Route path="/settings/totp" element={<Private roles={STAFF}><TotpSetup /></Private>} />
         <Route path="/settings" element={<Private roles={STAFF}><Settings /></Private>} />
         <Route path="/admin/audit" element={<Private roles={["admin"]}><Audit /></Private>} />
+        <Route path="/admin/alerts" element={<Private roles={["admin"]}><Alerts /></Private>} />
         <Route path="/admin/trace" element={<Private roles={STAFF}><Trace /></Private>} />
         <Route path="/admin/rules" element={<Private roles={["admin"]}><RulesPage /></Private>} />
         <Route path="/admin/users" element={<Private roles={["admin"]}><Users /></Private>} />

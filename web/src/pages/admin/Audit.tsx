@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { api, type AuditQuery, type AuditRow } from "../../api";
 
@@ -6,8 +7,9 @@ const iso = (v: string) => (v ? new Date(v).toISOString() : "");
 
 export default function Audit() {
   const { t } = useTranslation();
-  const [f, setF] = useState({ since: "", until: "", actor: "", action: "", target: "" });
-  const [applied, setApplied] = useState<AuditQuery>({});
+  const actor = useSearchParams()[0].get("actor") ?? ""; // from the alerts page
+  const [f, setF] = useState({ since: "", until: "", actor, action: "", target: "" });
+  const [applied, setApplied] = useState<AuditQuery>(actor ? { actor } : {});
   const [stack, setStack] = useState<number[]>([]); // `before` of earlier pages
   const [cur, setCur] = useState(0);
   const [rows, setRows] = useState<AuditRow[]>([]);

@@ -13,6 +13,7 @@ import (
 	"golang.org/x/time/rate"
 
 	"github.com/tntrock/secure-exchange/internal/account"
+	"github.com/tntrock/secure-exchange/internal/alert"
 	"github.com/tntrock/secure-exchange/internal/apitoken"
 	"github.com/tntrock/secure-exchange/internal/audit"
 	"github.com/tntrock/secure-exchange/internal/auth"
@@ -38,6 +39,7 @@ type Deps struct {
 	Keys           *sxcrypto.Keyring
 	Store          blob.Store
 	Shares         *share.Service
+	Alerts         *alert.Service
 	Tokens         *apitoken.Service
 	Requests       *intake.Service
 	Forms          *forms.Service
@@ -176,6 +178,8 @@ func (s *server) routes() *http.ServeMux {
 	mux.Handle("DELETE /api/f/{token}/files/{fid}", s.requireRespondent(s.formRemoveFile))
 	mux.Handle("POST /api/f/{token}/submit", s.submitLimited(s.requireRespondent(s.formSubmit)))
 	mux.HandleFunc("POST /api/f/{token}/logout", s.formLogout)
+	mux.Handle("GET /api/admin/alerts", s.requireAdmin(s.listAlerts))
+	mux.Handle("POST /api/admin/alerts/{id}/ack", s.requireAdmin(s.ackAlert))
 	mux.Handle("GET /api/admin/audit", s.requireAdmin(s.auditList))
 	mux.Handle("GET /api/admin/audit/export", s.requireAdmin(s.auditExport))
 	mux.Handle("POST /api/admin/audit/verify", s.requireAdmin(s.auditVerify))

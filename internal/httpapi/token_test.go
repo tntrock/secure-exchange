@@ -115,7 +115,7 @@ func (e *env) tokenRows(t *testing.T, secret string) (n int) {
 // tokenRoutes is every route an API token may reach. Adding one is a decision: extend this list on purpose.
 var tokenRoutes = []string{
 	"GET /api/me", "GET /api/files", "GET /api/files/{id}/content", "DELETE /api/files/{id}", "/api/uploads/",
-	"POST /api/shares", "GET /api/shares", "GET /api/shares/{id}", "PUT /api/shares/{id}", "GET /api/shares/{id}/audit", "POST /api/shares/{id}/revoke",
+	"POST /api/shares", "GET /api/shares", "GET /api/shares/{id}", "PUT /api/shares/{id}", "GET /api/shares/{id}/acks.csv", "GET /api/shares/{id}/audit", "POST /api/shares/{id}/revoke",
 	"POST /api/shares/{id}/recipients", "POST /api/shares/{id}/recipients/{rid}/revoke",
 	"POST /api/requests", "GET /api/requests", "GET /api/requests/{id}", "POST /api/requests/{id}/revoke",
 	"GET /api/forms", "GET /api/forms/{id}", "GET /api/forms/{id}/responses", "GET /api/forms/{id}/responses/{rid}",

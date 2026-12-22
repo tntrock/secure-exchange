@@ -17,7 +17,7 @@ async function createShare(owner: Staff, recipient: string, tag: string, allowDo
   await owner.page.getByRole("checkbox", { name }).check();
   await owner.page.getByRole("button", { name: /^Create share/ }).click();
   const dlg = owner.page.getByRole("dialog", { name: "Create share" });
-  await dlg.getByLabel(/^Recipients/).fill(recipient);
+  await dlg.getByLabel(/^Recipients \(/).fill(recipient);
   if (allowDownload) await dlg.getByLabel("Allow download").check();
   else await dlg.getByLabel("Allow download").uncheck();
   await dlg.getByRole("button", { name: "Create", exact: true }).click();

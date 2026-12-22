@@ -34,9 +34,9 @@ func (s *server) listVendorShares(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
-// requireVendorShare needs a signed-in vendor who is a live recipient of share {id}; it stores the
+// vendorShareSession needs a signed-in vendor who is a live recipient of share {id}; it stores the
 // access under accessKey{} so the recipient handlers serve vendors unchanged.
-func (s *server) requireVendorShare(next http.HandlerFunc) http.Handler {
+func (s *server) vendorShareSession(next http.HandlerFunc) http.Handler {
 	return s.requireVendor(func(w http.ResponseWriter, r *http.Request) {
 		id, ok := pathUUID(w, r, "id")
 		if !ok {

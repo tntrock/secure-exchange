@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, Navigate, useLocation, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
+import AckGate from "../../components/AckGate";
 import Viewer from "../../components/Viewer";
 import { errKey } from "../recipient/errKey";
 import { api, ApiError, fmtDate, fmtSize, headFile, nav, type RecipientFiles } from "../../api";
@@ -16,6 +17,7 @@ export default function VendorShare() {
   const [viewing, setViewing] = useState("");
   const [pendingNote, setPendingNote] = useState(false);
   const [dlErr, setDlErr] = useState("");
+  const [busy, setBusy] = useState(false);
   const base = `/api/vendor/shares/${encodeURIComponent(id)}`;
 
   const load = useCallback(async () => {
@@ -47,6 +49,12 @@ export default function VendorShare() {
     nav.go(href);
   };
 
+  const agree = async () => {
+    setBusy(true);
+    try { setData(await api.vendorShareAck(id)); } catch { await load(); } // shows why
+    setBusy(false);
+  };
+
   if (err === "login") return <Navigate to="/login" replace state={{ from }} />;
   const lng = i18n.language;
   return (
@@ -58,7 +66,8 @@ export default function VendorShare() {
           <h1>{t("recipient.filesTitle")}</h1>
           {data.message && <blockquote style={{ whiteSpace: "pre-wrap" }}>{data.message}</blockquote>}
           <p>{t("recipient.expires", { at: fmtDate(data.expires_at, lng) })}</p>
-          {!data.allow_download && <p>{t("share.viewOnlyNote")}</p>}
+          {data.ack_text && <AckGate text={data.ack_text} busy={busy} onAgree={() => void agree()} />}
+          {!data.ack_text && !data.allow_download && <p>{t("share.viewOnlyNote")}</p>}
           {pendingNote && <p role="alert">{t("share.markPending")}</p>}
           {dlErr && <p role="alert">{t(`recipient.error.${dlErr}`)}</p>}
           {viewing && <Viewer base={`${base}/files/${encodeURIComponent(viewing)}/preview`} onClose={() => setViewing("")} onSessionEnded={() => { setViewing(""); void load(); }} />}

@@ -91,7 +91,9 @@
       "extNotAllowed": "This file type is not allowed", "tooManyFiles": "The file limit for this request has been reached", "quotaExceeded": "Not enough space left for this file"
     }
   },
+  "ack": {"title": "Please read and confirm", "check": "I have read this and agree", "recorded": "Your address, IP address and the time are recorded.", "continue": "Confirm and show the files"},
   "share": {
+    "ackAsk": "Recipients must read and agree to a text first", "ackText": "Text to agree to", "ackDefault": "The files are confidential. I will use them only for the agreed purpose and will not pass them on without written permission.", "ackedAt": "Confirmed", "ackMissing": "Not yet", "ackExport": "Export confirmations (CSV)",
     "create": "Create share", "selected": "{{count}} selected", "title": "Create share", "submit": "Create", "cancel": "Cancel",
     "recipients": "Recipients (one per line or comma-separated)", "allowDownload": "Allow download", "watermark": "Watermark", "forcedByAdmin": "Changed by an administrator rule",
     "expiresAt": "Expires at", "maxViews": "Max views (optional)", "ipAllow": "Allowed IPs/CIDRs (optional, one per line)",
@@ -123,7 +125,8 @@
       "expires_at": { "required": "Expiry is required", "out_of_range": "Expiry must be between 1 hour and the maximum allowed from now" },
       "max_views": { "out_of_range": "Max views is out of range" },
       "ip_allow": { "invalid": "Invalid IP or CIDR", "too_many": "Too many IP entries" },
-      "message": { "too_many": "Message is too long (max 2000 characters)" }
+      "message": { "too_many": "Message is too long (max 2000 characters)" },
+      "ack_text": { "too_many": "Text is too long (max 2000 characters)" }
     }
   },
   "users": {

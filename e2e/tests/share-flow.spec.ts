@@ -28,7 +28,7 @@ test("share → verify → view → download → trace", async ({ staff, uniqueE
   await owner.page.keyboard.press("Escape");
   await expect(dlg).toBeHidden();
   await open.click();
-  await dlg.getByLabel(/^Recipients/).fill(recipient);
+  await dlg.getByLabel(/^Recipients \(/).fill(recipient);
   await dlg.getByLabel("Allow download").check();
   await expect(dlg.getByLabel("Watermark")).toBeChecked();
   await dlg.getByRole("button", { name: "Create", exact: true }).click();
@@ -90,7 +90,7 @@ test("edit a share: swap the file and cap the views while a recipient has it ope
   const since = new Date();
   await owner.page.getByRole("button", { name: /^Create share/ }).click();
   const dlg = owner.page.getByRole("dialog", { name: "Create share" });
-  await dlg.getByLabel(/^Recipients/).fill(recipient);
+  await dlg.getByLabel(/^Recipients \(/).fill(recipient);
   await dlg.getByLabel("Allow download").check();
   await dlg.getByLabel("Watermark").uncheck();
   await dlg.getByRole("button", { name: "Create", exact: true }).click();

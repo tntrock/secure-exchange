@@ -28,6 +28,10 @@ func ts(t *time.Time) *string {
 	return &s
 }
 
+func (s *server) ownShare(owner uuid.UUID) func(context.Context, uuid.UUID) (*share.Share, error) {
+	return func(ctx context.Context, id uuid.UUID) (*share.Share, error) { return s.Shares.Get(ctx, owner, id) }
+}
+
 // shareErr maps service errors to HTTP; it reports whether err was handled.
 func shareErr(w http.ResponseWriter, err error) {
 	var ve *share.ValidationError
@@ -56,6 +60,7 @@ type recipientJSON struct {
 	FirstOpenedAt *string   `json:"first_opened_at"`
 	LastAccessAt  *string   `json:"last_access_at"`
 	Vendor        bool      `json:"vendor"`
+	AckedAt       *string   `json:"acked_at"`
 }
 
 func shareBase(sh *share.Share) map[string]any {
@@ -99,8 +104,9 @@ func shareDetail(sh *share.Share, rl rules.Rules) map[string]any {
 	m["files"] = files
 	rs := make([]recipientJSON, len(sh.Recipients))
 	for i, r := range sh.Recipients {
-		rs[i] = recipientJSON{r.ID, r.Email, r.RevokedAt != nil, ts(r.FirstOpenedAt), ts(r.LastAccessAt), r.VendorID != nil}
+		rs[i] = recipientJSON{r.ID, r.Email, r.RevokedAt != nil, ts(r.FirstOpenedAt), ts(r.LastAccessAt), r.VendorID != nil, ts(r.AckedAt)}
 	}
+	m["ack_text"] = sh.AckText
 	m["recipients"] = rs
 	return m
 }
@@ -115,6 +121,7 @@ func (s *server) createShare(w http.ResponseWriter, r *http.Request) {
 		MaxViews      *int        `json:"max_views"`
 		IPAllow       []string    `json:"ip_allow"`
 		Message       string      `json:"message"`
+		AckText       string      `json:"ack_text"`
 		VendorIDs     []uuid.UUID `json:"vendor_ids"`
 	}
 	if !readJSONMax(w, r, &in, 64<<10) {
@@ -132,7 +139,7 @@ func (s *server) createShare(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sh, err := s.Shares.Create(r.Context(), u, share.CreateInput{FileIDs: in.FileIDs, Emails: in.Emails, AllowDownload: in.AllowDownload,
-		Watermark: in.Watermark, ExpiresAt: in.ExpiresAt, MaxViews: in.MaxViews, IPAllow: in.IPAllow, Message: in.Message, VendorIDs: in.VendorIDs})
+		Watermark: in.Watermark, ExpiresAt: in.ExpiresAt, MaxViews: in.MaxViews, IPAllow: in.IPAllow, Message: in.Message, AckText: in.AckText, VendorIDs: in.VendorIDs})
 	if err != nil {
 		shareErr(w, err)
 		return

@@ -192,8 +192,8 @@ func (s *server) verifyCode(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, files)
 }
 
-// requireRecipient needs a live recipient session for the share named by {token}.
-func (s *server) requireRecipient(next http.HandlerFunc) http.Handler {
+// recipientSession needs a live recipient session for the share named by {token}.
+func (s *server) recipientSession(next http.HandlerFunc) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		c, err := r.Cookie(shareCookieName)
 		if err != nil || c.Value == "" {
@@ -223,6 +223,9 @@ func (s *server) requireRecipient(next http.HandlerFunc) http.Handler {
 // mark_pending until the preview finishes rendering.
 func (s *server) recipientFiles(ctx context.Context, a *share.Access) (map[string]any, error) {
 	sh := a.Share
+	if a.NeedsAck { // no file names either
+		return map[string]any{"message": sh.Message, "expires_at": ts(&sh.ExpiresAt), "ack_text": sh.AckText, "files": []any{}}, nil
+	}
 	ids := make([]uuid.UUID, len(sh.Files))
 	for i, f := range sh.Files {
 		ids[i] = f.ID

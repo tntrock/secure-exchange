@@ -823,6 +823,17 @@ Every minute the system checks new audit records. When it finds one of the follo
 - Alerts are written to the audit log (`alert.raise`), so they reach your SIEM too; dealing with one is `alert.ack`.
 - After an upgrade only new events are looked at, not old records. Alerts dealt with are kept for 365 days.
 
+### Monthly report
+
+Mailed to every active administrator on the 1st of each month (UTC), about the month before:
+
+- New shares, recipients, views and downloads, and files and form responses from outside, next to the figures of the month before that.
+- Vendor accounts that expire within 30 days.
+- Active shares nobody opened for 14 days or more; consider revoking them early.
+- Storage used over the last six months and how it changed. This adds up file sizes; it leaves out previews, the database and encryption overhead, and says nothing about free disk space.
+
+It can be turned off on the "Rules" page, where "Mail me this month's figures so far" also sends you one at once. The mail contains email addresses of vendors and staff, but no file names. After an upgrade the first report comes on the 1st of next month; if the service was down that day, the latest month is sent once it is back.
+
 ### 11.1 Forwarding to a SIEM (syslog)
 
 Audit records can be forwarded in real time to a SIEM such as Splunk or ELK, as an independent backup outside the database.

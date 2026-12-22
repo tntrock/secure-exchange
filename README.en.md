@@ -24,6 +24,7 @@ Self-hosted secure file exchange, open source (AGPL-3.0). One Go binary with the
 - **Vendor accounts:** for long-term partners: password plus mandatory two-factor authentication, a "Shared with me" list, and direct uploads to staff.
 - **Virus scanning:** every external upload is scanned by ClamAV; infected files are quarantined.
 - **Enforcement rules:** on the **Rules** page administrators set download ban, forced watermark, email-domain and external-IP restrictions, expiry and size limits, storage quota and retention; changes apply immediately, including to existing shares.
+- **Monthly report:** administrators are mailed sharing figures, vendors about to expire, shares nobody opens and the storage trend.
 - **Webhook:** external uploads, scan results, form responses and alerts can be announced to Teams, Slack or your own system.
 - **Audit:** every change is written to an audit log chained by keyed hashes that can be verified, exported as CSV and forwarded to a SIEM via syslog; administrators can browse all shares.
 - **Alerts:** many files taken in a short time, runs of failed sign-ins and sign-ins from a new network are listed for administrators and mailed.

@@ -74,3 +74,16 @@ test("force_totp checkbox loads and saves", async () => {
   fireEvent.click(screen.getByRole("button", { name: i18n.t("rules.save") }));
   await waitFor(() => expect(putBody(f).force_totp).toBe(false));
 });
+
+test("the monthly report can be turned off and requested", async () => {
+  const f = vi.fn(async (_u: string, i?: RequestInit) => (i?.method === "POST" ? new Response(null, { status: 204 }) : json(200, { ...rules, monthly_report: true, rules, affected_shares: 0 })));
+  vi.stubGlobal("fetch", f);
+  render(<Rules />);
+  await waitFor(() => expect((label("rules.monthly_report") as HTMLInputElement).checked).toBe(true));
+  fireEvent.click(screen.getByRole("button", { name: i18n.t("rules.sendReport") }));
+  expect(await screen.findByText(i18n.t("rules.reportSent"))).toBeTruthy();
+  expect(f).toHaveBeenCalledWith("/api/admin/report", expect.objectContaining({ method: "POST" }));
+  fireEvent.click(label("rules.monthly_report"));
+  fireEvent.click(screen.getByRole("button", { name: i18n.t("rules.save") }));
+  await waitFor(() => expect(JSON.parse(f.mock.calls.find((c) => c[1]?.method === "PUT")![1]!.body as string).monthly_report).toBe(false));
+});

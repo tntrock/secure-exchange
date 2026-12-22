@@ -31,6 +31,7 @@ import (
 	"github.com/tntrock/secure-exchange/internal/db/testdb"
 	"github.com/tntrock/secure-exchange/internal/intake"
 	"github.com/tntrock/secure-exchange/internal/mail"
+	"github.com/tntrock/secure-exchange/internal/report"
 	"github.com/tntrock/secure-exchange/internal/rules"
 	"github.com/tntrock/secure-exchange/internal/share"
 	"github.com/tntrock/secure-exchange/internal/sxcrypto"
@@ -70,6 +71,7 @@ func newEnv(t *testing.T, mods ...func(*Deps)) *env {
 		Vendors:  vendor.NewService(pool, e.users, auth.NewSessions(pool), mail.NewOutbox(pool, kr, &mail.Recorder{}), "https://x.example", "approval", rs),
 		Accounts: account.New(pool, e.users, auth.NewSessions(pool), mail.NewOutbox(pool, kr, &mail.Recorder{}), rs, "https://x.example"),
 		Alerts:   alert.New(pool, mail.NewOutbox(pool, kr, &mail.Recorder{}), rs, e.audit, "https://x.example"),
+		Reports:  report.New(pool, mail.NewOutbox(pool, kr, &mail.Recorder{}), rs, "https://x.example"),
 		Tokens:   apitoken.New(pool, mail.NewOutbox(pool, kr, &mail.Recorder{}), rs, "https://x.example"),
 		Uploads: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			io.WriteString(w, auth.UserFrom(r.Context()).ID.String())

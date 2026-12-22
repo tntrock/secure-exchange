@@ -59,6 +59,7 @@ const (
 	ActUserTOTPReset = "user.totp_reset"
 	ActUserReinvite  = "user.reinvite"
 	ActUserActivate  = "user.activate"
+	ActUserPassword  = "user.password"
 
 	ActAlertRaise = "alert.raise"
 	ActAlertAck   = "alert.ack"

@@ -28,6 +28,7 @@ var (
 	ErrState        = errors.New("account: not allowed in the account's current state")
 	ErrLastAdmin    = errors.New("account: last usable local admin")
 	ErrInviteGone   = auth.ErrInviteGone
+	ErrBadPassword  = errors.New("account: current password does not match")
 	ErrBadCode      = errors.New("account: invalid TOTP code")
 	ErrTOTPRequired = errors.New("account: TOTP code required")
 	ErrExternal     = errors.New("account: externally managed account")

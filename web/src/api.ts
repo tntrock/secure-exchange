@@ -156,6 +156,7 @@ export const api = {
   login: (email: string, password: string) => call<{ mfa_required: boolean; totp_setup_required?: boolean }>("POST", "/api/auth/login", { email, password }),
   totp: (code: string) => call<void>("POST", "/api/auth/totp", { code }),
   logout: () => call<void>("POST", "/api/auth/logout"),
+  changePassword: (current: string, password: string) => call<void>("POST", "/api/me/password", { current, password }),
   totpSetup: () => call<{ otpauth_url: string }>("POST", "/api/me/totp/setup"),
   totpEnable: (code: string) => call<void>("POST", "/api/me/totp/enable", { code }),
   files: () => call<FileInfo[]>("GET", "/api/files"),

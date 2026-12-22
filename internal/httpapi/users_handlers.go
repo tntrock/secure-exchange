@@ -28,6 +28,8 @@ func accountErr(w http.ResponseWriter, err error) {
 		status, code = http.StatusConflict, "wrong_state"
 	case errors.Is(err, account.ErrLastAdmin):
 		status, code = http.StatusConflict, "last_admin"
+	case errors.Is(err, account.ErrBadPassword):
+		status, code = http.StatusForbidden, "wrong_password" // not 401: the session is fine
 	case errors.Is(err, account.ErrExternal):
 		status, code = http.StatusConflict, "external_account"
 	case errors.Is(err, account.ErrInviteGone):

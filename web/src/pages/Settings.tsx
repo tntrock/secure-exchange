@@ -34,6 +34,7 @@ export default function Settings() {
         </>
       )}
       <p><Link to="/settings/tokens">{t("settings.tokens")}</Link></p>
+      {external === false && <p><Link to="/settings/password">{t("password.title")}</Link></p>}
       {external === false && <p><Link to="/settings/totp">{t("settings.totp")}</Link></p>}
     </>
   );

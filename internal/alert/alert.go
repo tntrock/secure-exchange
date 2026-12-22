@@ -35,7 +35,7 @@ const (
 	history    = 180 * 24 * time.Hour // sign-ins older than this no longer make a network known
 	maxInMail  = 50
 	listLimit  = 200
-	loginFails = `(a.result = 'fail' AND a.action IN ('auth.login.fail','share.otp.verify','request.otp.verify','form.otp.verify'))`
+	loginFails = `(a.result = 'fail' AND a.action IN ('auth.login.fail','share.otp.verify','request.otp.verify','form.otp.verify','user.password'))`
 	fileReads  = `(a.result = 'ok' AND a.action IN ('file.download','file.view'))`
 )
 

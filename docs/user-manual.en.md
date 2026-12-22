@@ -98,6 +98,16 @@ If an administrator turns on "Require two-factor authentication for local staff 
 
 > If you lose your phone or change devices, ask a system administrator to reset your two-factor authentication; after the reset, sign in with your password and set it up again.
 
+### Changing your password
+
+Go to "Settings" → "Change password" and enter your current password and a new one (at least 12 characters). Afterwards:
+
+- Your other devices are signed out; this browser stays signed in.
+- All your API tokens are deleted, so scripts using one need a new token.
+- You are told by email. If it was not you who changed it, contact a system administrator at once.
+
+If you sign in with a domain account or single sign-on, your organization manages the password and this option is not shown. If you have forgotten your current password, contact a system administrator.
+
 ### Log out
 
 Click "Log out" at the top of the screen. Always log out on a shared computer.
@@ -425,7 +435,7 @@ If the page says "This invitation is no longer valid", the link has been used, h
 
 ### Login
 
-On the login page, enter your email and password, then the 6-digit code from your authenticator app. Vendor accounts must use two-factor authentication.
+On the login page, enter your email and password, then the 6-digit code from your authenticator app. Vendor accounts must use two-factor authentication. Once signed in, you can replace your password with "Change password" in the top menu.
 
 ### Shared with me
 

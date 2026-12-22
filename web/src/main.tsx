@@ -16,6 +16,7 @@ import RulesPage from "./pages/admin/Rules";
 import Users from "./pages/admin/Users";
 import AllShares from "./pages/admin/AllShares";
 import TotpSetup from "./pages/TotpSetup";
+import Password from "./pages/Password";
 import Settings from "./pages/Settings";
 import Tokens from "./pages/Tokens";
 import Audit from "./pages/admin/Audit";
@@ -53,6 +54,7 @@ createRoot(document.getElementById("root")!).render(
         <Route path="/admin/forms/:id" element={<Private roles={["admin"]}><FormDetail admin /></Private>} />
         <Route path="/vendors" element={<Private roles={STAFF}><Vendors /></Private>} />
         <Route path="/settings/tokens" element={<Private roles={STAFF}><Tokens /></Private>} />
+        <Route path="/settings/password" element={<Private roles={[...STAFF, ...VENDOR]}><Password /></Private>} />
         <Route path="/settings/totp" element={<Private roles={STAFF}><TotpSetup /></Private>} />
         <Route path="/settings" element={<Private roles={STAFF}><Settings /></Private>} />
         <Route path="/admin/audit" element={<Private roles={["admin"]}><Audit /></Private>} />

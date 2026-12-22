@@ -113,6 +113,7 @@ func (s *server) routes() *http.ServeMux {
 	mux.Handle("POST /api/activate/{token}", perIP(http.HandlerFunc(s.activateStaff)))
 
 	mux.Handle("GET /api/me", s.withToken("", s.requireAccount(s.me), s.me))
+	mux.Handle("POST /api/me/password", s.requireAccount(localOnly(s.changePassword)))
 	mux.Handle("GET /api/me/notifications", s.requireUser(s.getNotifyPrefs))
 	mux.Handle("PUT /api/me/notifications", s.requireUser(s.setNotifyPrefs))
 	// API tokens are managed from a signed-in session only; the routes that take one say so with userOrToken

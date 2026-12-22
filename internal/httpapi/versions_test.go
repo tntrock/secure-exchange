@@ -105,3 +105,26 @@ func TestReplaceKeepsMarkPolicy(t *testing.T) {
 	wantStatus(t, e, "POST", "/api/shares/"+share+"/revoke", nil, 204, "")
 	wantStatus(t, e, "POST", path, body, 200, "") // no live share needs the mark any more
 }
+
+func TestVersionsDatabaseFailure(t *testing.T) {
+	e := newEnv(t, func(d *Deps) { d.Mark.Policy = "block" })
+	ann := e.user(t, "ann@x.com")
+	f, g := e.putFile(t, ann.ID, "a.txt", []byte("a")), e.putFile(t, ann.ID, "b.txt", []byte("b"))
+	e.loginAs(t, "ann@x.com", "")
+	exec := func(sql string) {
+		t.Helper()
+		if _, err := e.pool.Exec(context.Background(), sql); err != nil {
+			t.Fatal(err)
+		}
+	}
+	p := "/api/files/" + f.String()
+	wantStatus(t, e, "GET", "/api/files/x/versions", nil, 404, "")
+	wantStatus(t, e, "POST", "/api/files/x/replace", nil, 404, "")
+	wantStatus(t, e, "POST", p+"/replace", "nonsense", 400, "")
+	exec(`ALTER TABLE files RENAME COLUMN superseded_at TO gone`)
+	wantStatus(t, e, "GET", p+"/versions", nil, 500, "")
+	wantStatus(t, e, "POST", p+"/replace", map[string]any{"with": g}, 500, "")
+	wantStatus(t, e, "DELETE", p, nil, 500, "")
+	exec(`ALTER TABLE share_files RENAME TO gone`)
+	wantStatus(t, e, "POST", p+"/replace", map[string]any{"with": g}, 500, "")
+}

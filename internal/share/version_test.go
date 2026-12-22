@@ -93,3 +93,31 @@ func TestReplace(t *testing.T) {
 	exec(`UPDATE site_rules SET max_share_bytes = 0`)
 	ok(v3, other, 4, 1)
 }
+
+// Whatever step the database fails at, the old version stays the current one everywhere.
+func TestReplaceDatabaseFailure(t *testing.T) {
+	ctx := context.Background()
+	for _, breakIt := range []string{
+		`ALTER TABLE site_rules RENAME TO gone`,
+		`ALTER TABLE shares RENAME COLUMN revoked_at TO gone`,
+		`ALTER TABLE file_previews RENAME TO gone`,
+		`ALTER TABLE files ADD CONSTRAINT no CHECK (superseded_at IS NULL)`,
+		`ALTER TABLE share_files ADD CONSTRAINT no CHECK (file_id IS NULL) NOT VALID`,
+		`CREATE FUNCTION no() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN RAISE ''no''; END'; CREATE TRIGGER no BEFORE DELETE ON share_files EXECUTE FUNCTION no()`,
+	} {
+		e := setup(t)
+		v1, v2 := e.file(t, e.owner, false), e.file(t, e.owner, false)
+		e.newShare(t, func(in *CreateInput) { in.FileIDs, in.AllowDownload = []uuid.UUID{v1}, true }, "a@y.com")
+		if _, err := e.pool.Exec(ctx, breakIt); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := e.svc.Replace(ctx, e.owner.ID, v1, v2); err == nil {
+			t.Fatal("no error after", breakIt)
+		}
+		var on uuid.UUID
+		var series int
+		if err := e.pool.QueryRow(ctx, `SELECT (SELECT file_id FROM share_files), (SELECT count(*) FROM files WHERE series_id IS NOT NULL)`).Scan(&on, &series); err != nil || on != v1 || series != 0 {
+			t.Fatal(breakIt, on, series, err)
+		}
+	}
+}

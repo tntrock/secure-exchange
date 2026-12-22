@@ -20,7 +20,8 @@ Self-hosted secure file exchange, open source (AGPL-3.0). One Go binary with the
 - **Outlook add-in:** replace a message's attachments with a secure link while writing it.
 - **File versions:** upload a new version and existing links serve it; earlier versions are kept and can be brought back.
 - **Read and confirm:** a share can require recipients to agree to a text before they see any file; the record, with time and IP address, can be exported.
-- **Incident response:** an administrator enters a person, file or IP address, sees how far it goes (shares, recipients, sign-ins, activity) and revokes it in one step.
+- **Shared spaces:** staff and vendors work on the same files for as long as a project lasts, with roles, an end date and watermarks; vendors lose access the moment it ends.
+- **Incident response:** an administrator enters a person, file or IP address, sees how far it goes (shares, shared spaces, recipients, sign-ins, activity) and revokes it in one step.
 - **Download trace marks and leak tracing:** every recipient download gets a tracking code and, where the file type allows, an embedded mark; administrators trace leaked files back to the recipient on the **Leak tracing** page.
 - **Upload requests:** collect files from people without an account via a link; uploaders verify by email code.
 - **Forms:** surveys for outsiders, answered by listed people with an email code or by anyone with a public link; responses are stored encrypted in the system, with a summary and CSV export (formula-injection safe), and attachments are virus-scanned.

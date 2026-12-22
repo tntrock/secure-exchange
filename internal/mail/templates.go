@@ -104,11 +104,38 @@ func Handover(from string, files, shares, requests, forms, vendors, spaces int64
 
 // WorkspaceAdded tells somebody they can now work in a shared space.
 func WorkspaceAdded(name, by, url string, expires time.Time) (string, string) {
+	name, by = oneLine(name), oneLine(by)
 	ex := expires.UTC().Format("2006-01-02")
 	return subject("您已加入一個專案空間", "You were added to a shared space"),
 		fmt.Sprintf("%s 已將您加入專案空間「%s」。\n請登入您的帳號開啟：\n%s\n\n此空間將於 %s 結束。", by, name, url, ex) +
 			sep +
 			fmt.Sprintf("%s added you to the shared space \"%s\".\nSign in to your account to open it:\n%s\n\nThe space ends on %s.", by, name, url, ex)
+}
+
+// WorkspaceDigest lists the names of files new in a shared space; total may be more than names has.
+func WorkspaceDigest(name string, names []string, total int, url string) (string, string) {
+	name = oneLine(name)
+	list, zhMore, enMore := "", "", ""
+	for _, n := range names {
+		list += "\n- " + oneLine(n)
+	}
+	if n := total - len(names); n > 0 {
+		zhMore, enMore = fmt.Sprintf("\n另有 %d 個", n), fmt.Sprintf("\nand %d more", n)
+	}
+	return subject("專案空間有新檔案", "New files in a shared space"),
+		fmt.Sprintf("專案空間「%s」有 %d 個新檔案：%s%s\n\n%s\n\n若不想收到此通知，可在空間頁面關閉。", name, total, list, zhMore, url) +
+			sep +
+			fmt.Sprintf("The shared space \"%s\" has %d new files:%s%s\n\n%s\n\nYou can turn this mail off on the space's page.", name, total, list, enMore, url)
+}
+
+// WorkspaceEnding reminds a manager that a shared space is about to end.
+func WorkspaceEnding(name, url string, ends time.Time) (string, string) {
+	name = oneLine(name)
+	ex := ends.UTC().Format("2006-01-02 15:04 UTC")
+	return subject("專案空間即將結束", "A shared space is about to end"),
+		fmt.Sprintf("專案空間「%s」將於 %s 結束。結束後廠商立即無法進入，員工可再唯讀 30 天。\n如需繼續使用，請延後結束時間：\n%s", name, ex, url) +
+			sep +
+			fmt.Sprintf("The shared space \"%s\" ends on %s. Vendors then lose access at once; staff can read it for another 30 days.\nTo keep using it, set a later end date:\n%s", name, ex, url)
 }
 
 func NotifyDownload(recipient, fileName, shareURL string) (string, string) {

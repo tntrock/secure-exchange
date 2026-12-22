@@ -37,6 +37,7 @@ export default function Shell({ role, version, spaces, children }: { role: strin
           </>
         )}
         {role === "admin" && <Link to="/admin/shares">{t("nav.allShares")}</Link>}
+        {role === "admin" && <Link to="/admin/workspaces">{t("nav.allSpaces")}</Link>}
         {role === "admin" && <Link to="/admin/forms">{t("nav.allForms")}</Link>}
         {role === "admin" && <Link to="/admin/trace">{t("nav.trace")}</Link>}
         {role === "admin" && <Link to="/admin/incident">{t("nav.incident")}</Link>}

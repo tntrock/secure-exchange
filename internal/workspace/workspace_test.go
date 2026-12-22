@@ -269,8 +269,11 @@ func TestEnd(t *testing.T) {
 	}
 	e.open(e.ven, id)
 	e.svc.now = func() time.Time { return time.Now().Add(49*time.Hour + Grace) }
-	_, err = e.svc.Open(ctx, e.ann, id)
+	_, err = e.svc.Open(ctx, e.bob, id)
 	e.refused(ErrEnded.Error(), err)
+	if a := e.open(e.ann, id); !a.CanManage() || a.CanWrite() { // managers can still extend or delete it
+		t.Fatalf("%+v", a)
+	}
 }
 
 func TestFiles(t *testing.T) {

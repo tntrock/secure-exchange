@@ -108,8 +108,11 @@ export default function Space({ staff }: { staff: boolean }) {
       {d.marked && <p>{t("spaces.markedNote")}</p>}
       {d.can_manage && <p>
         <button onClick={() => setEditing(!editing)}>{t("spaces.settings")}</button>{" "}
-        {!w.ended && <button onClick={() => confirm(t("spaces.confirmEnd")) && void act(api.endSpace(id))}>{t("spaces.end")}</button>}
+        {w.ended
+          ? <button onClick={() => confirm(t("spaces.confirmDelete", { name: w.name })) && void api.deleteSpace(id).then(() => go("/workspaces"), () => setNote(t("app.error")))}>{t("spaces.delete")}</button>
+          : <button onClick={() => confirm(t("spaces.confirmEnd")) && void act(api.endSpace(id))}>{t("spaces.end")}</button>}
       </p>}
+      {!w.ended && <p><label className="check"><input type="checkbox" checked={w.notify} onChange={(e) => void act(api.setSpaceNotify(id, e.target.checked))} />{t("spaces.notify")}</label></p>}
       {editing && <SpaceForm value={w} submitLabel={t("spaces.save")} onSubmit={async (r) => { await api.updateSpace(id, r); setEditing(false); await refresh(); }} />}
       {note && <p role="alert">{note}</p>}
       {viewing && <Viewer base={`${base}/files/${viewing}/preview`} onClose={() => setViewing("")} />}
@@ -146,7 +149,7 @@ export default function Space({ staff }: { staff: boolean }) {
                     {o && <div><small>{t("spaces.sameName")}</small> <button onClick={() => void act(api.replaceFile(o.id, f.id, base))}>{t("spaces.makeVersion")}</button></div>}
                   </td>
                   <td>{fmtSize(f.size, lng)}</td>
-                  <td>{fmtDate(f.created_at, lng)}<div><small>{f.uploader || t("spaces.unnamed")}</small></div></td>
+                  <td>{fmtDate(f.created_at, lng)}<div><small>{f.uploader || t(f.mine ? "spaces.you" : "spaces.unnamed")}</small></div></td>
                   <td><ScanBadge status={f.scan_status} /></td>
                   <td>
                     {usable(f) && <>

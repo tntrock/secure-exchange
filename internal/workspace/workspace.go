@@ -33,7 +33,8 @@ const (
 	maxMembers              = 200
 	maxTags, maxTag         = 10, 40
 
-	// Grace is how long staff can still read an ended space, or have a manager extend it.
+	// Grace is how long staff can still read an ended space. Managers can for as long as it exists, to extend or
+	// delete it.
 	Grace = 30 * 24 * time.Hour
 )
 
@@ -62,6 +63,7 @@ type Workspace struct {
 	Role          string    `json:"role"`  // the caller's
 	Ended         bool      `json:"ended"` // staff may only read
 	Files         int       `json:"files"`
+	Notify        bool      `json:"notify"` // the caller gets the daily digest
 }
 
 // Input is what a manager decides about a space.
@@ -101,11 +103,11 @@ func (a *Access) ViewKey(session []byte) []byte {
 }
 
 const cols = `w.id, w.name, w.description, w.allow_download, w.watermark, w.expires_at, w.created_at, w.owner_id, m.role,
-	(SELECT count(*) FROM files f WHERE f.workspace_id = w.id AND f.deleted_at IS NULL AND f.superseded_at IS NULL)
+	(SELECT count(*) FROM files f WHERE f.workspace_id = w.id AND f.deleted_at IS NULL AND f.superseded_at IS NULL), m.notify
 	FROM workspaces w JOIN workspace_members m ON m.workspace_id = w.id`
 
 func scan(row pgx.Row) (w Workspace, err error) {
-	err = row.Scan(&w.ID, &w.Name, &w.Description, &w.AllowDownload, &w.Watermark, &w.ExpiresAt, &w.CreatedAt, &w.OwnerID, &w.Role, &w.Files)
+	err = row.Scan(&w.ID, &w.Name, &w.Description, &w.AllowDownload, &w.Watermark, &w.ExpiresAt, &w.CreatedAt, &w.OwnerID, &w.Role, &w.Files, &w.Notify)
 	if errors.Is(err, pgx.ErrNoRows) {
 		err = ErrNotFound
 	}
@@ -129,7 +131,7 @@ func (s *Service) Open(ctx context.Context, u *auth.User, id uuid.UUID) (*Access
 	}
 	if now := s.now(); !now.Before(w.ExpiresAt) {
 		a.Ended = true
-		if vendor || !now.Before(w.ExpiresAt.Add(Grace)) {
+		if vendor || w.Role != Manager && !now.Before(w.ExpiresAt.Add(Grace)) {
 			return nil, ErrEnded
 		}
 	}
@@ -141,10 +143,10 @@ func (s *Service) Open(ctx context.Context, u *auth.User, id uuid.UUID) (*Access
 // List returns the spaces u can open, the ones ending soonest first.
 func (s *Service) List(ctx context.Context, u *auth.User) ([]Workspace, error) {
 	grace := Grace
-	if u.Role == "vendor" {
+	if u.Role == "vendor" { // who is never a manager
 		grace = 0
 	}
-	rows, err := s.pool.Query(ctx, `SELECT `+cols+` WHERE m.user_id = $1 AND w.closed_at IS NULL AND w.expires_at > $2 ORDER BY w.expires_at, w.id`, u.ID, s.now().Add(-grace))
+	rows, err := s.pool.Query(ctx, `SELECT `+cols+` WHERE m.user_id = $1 AND w.closed_at IS NULL AND (w.expires_at > $2 OR m.role = 'manager') ORDER BY w.expires_at, w.id`, u.ID, s.now().Add(-grace))
 	if err != nil {
 		return nil, err
 	}
@@ -239,6 +241,80 @@ func (s *Service) End(ctx context.Context, a *Access) error {
 	}
 	_, err := s.pool.Exec(ctx, `UPDATE workspaces SET expires_at = LEAST(expires_at, $2) WHERE id = $1`, a.ID, s.now())
 	return err
+}
+
+// Close deletes an ended space with everything in it, and returns the storage keys to remove.
+func (s *Service) Close(ctx context.Context, a *Access) (map[uuid.UUID]string, error) {
+	if !a.CanManage() || !a.Ended {
+		return nil, ErrForbidden
+	}
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+	// still ended: another manager may have extended it since
+	tag, err := tx.Exec(ctx, `UPDATE workspaces SET closed_at = now() WHERE id = $1 AND closed_at IS NULL AND expires_at <= $2`, a.ID, s.now())
+	if err != nil {
+		return nil, err
+	}
+	if tag.RowsAffected() == 0 {
+		return nil, ErrForbidden
+	}
+	rows, err := tx.Query(ctx, `UPDATE files SET deleted_at = now() WHERE workspace_id = $1 AND deleted_at IS NULL RETURNING id, storage_key`, a.ID)
+	if err != nil {
+		return nil, err
+	}
+	keys := map[uuid.UUID]string{}
+	var id uuid.UUID
+	var key string
+	if _, err := pgx.ForEachRow(rows, []any{&id, &key}, func() error { keys[id] = key; return nil }); err != nil {
+		return nil, err
+	}
+	return keys, tx.Commit(ctx)
+}
+
+// Overview is a space as administrators see it, without what is in it.
+type Overview struct {
+	ID        uuid.UUID `json:"id"`
+	Name      string    `json:"name"`
+	Owner     string    `json:"owner_email"`
+	Staff     int       `json:"staff"`
+	Vendors   int       `json:"vendors"`
+	Files     int       `json:"files"`
+	Bytes     int64     `json:"bytes"`
+	ExpiresAt time.Time `json:"expires_at"`
+	Ended     bool      `json:"ended"`
+}
+
+// All lists every space that is not deleted. ponytail: no paging; a site has dozens of spaces, not thousands.
+func (s *Service) All(ctx context.Context) ([]Overview, error) {
+	rows, err := s.pool.Query(ctx, `SELECT w.id, w.name, o.email,
+			(SELECT count(*) FROM workspace_members m JOIN users u ON u.id = m.user_id WHERE m.workspace_id = w.id AND u.role <> 'vendor'),
+			(SELECT count(*) FROM workspace_members m JOIN users u ON u.id = m.user_id WHERE m.workspace_id = w.id AND u.role = 'vendor'),
+			(SELECT count(*) FROM files f WHERE f.workspace_id = w.id AND f.deleted_at IS NULL AND f.superseded_at IS NULL),
+			(SELECT COALESCE(sum(size), 0)::bigint FROM files f WHERE f.workspace_id = w.id AND f.deleted_at IS NULL), w.expires_at, w.expires_at <= $1
+		FROM workspaces w JOIN users o ON o.id = w.owner_id WHERE w.closed_at IS NULL ORDER BY w.expires_at DESC, w.id`, s.now())
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[Overview])
+}
+
+// AdminEnd ends space id now, whoever manages it; false means there was nothing to end.
+func (s *Service) AdminEnd(ctx context.Context, id uuid.UUID) (bool, error) {
+	tag, err := s.pool.Exec(ctx, `UPDATE workspaces SET expires_at = $2 WHERE id = $1 AND closed_at IS NULL AND expires_at > $2`, id, s.now())
+	return tag.RowsAffected() > 0, err
+}
+
+// RemoveEverywhere takes the account with this address out of every space it does not own, and returns those.
+func (s *Service) RemoveEverywhere(ctx context.Context, email string) ([]uuid.UUID, error) {
+	rows, err := s.pool.Query(ctx, `DELETE FROM workspace_members m USING workspaces w, users u WHERE w.id = m.workspace_id AND u.id = m.user_id
+		AND w.owner_id <> u.id AND lower(u.email) = lower($1) RETURNING w.id`, strings.TrimSpace(email))
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
 }
 
 // Person is a member as another member may see them: vendors see names and companies, never addresses.

@@ -69,21 +69,35 @@ type Event struct {
 	File   string    `json:"file"` // name, when the event is about a file
 }
 
+// Space is a shared space the person, file or address had to do with.
+type Space struct {
+	ID         uuid.UUID `json:"id"`
+	Name       string    `json:"name"`
+	OwnerEmail string    `json:"owner_email"`
+	Active     bool      `json:"active"`
+	Members    []string  `json:"members"` // now
+	Got        []string  `json:"got"`     // who viewed or downloaded; for a file, that file
+}
+
 type Report struct {
 	Accounts  []Account `json:"accounts"`
 	Files     []File    `json:"files"` // what a file query matched
 	Shares    []Share   `json:"shares"`
+	Spaces    []Space   `json:"workspaces"`
 	Events    []Event   `json:"events"`
 	Truncated bool      `json:"truncated"`
 }
 
 // The scopes below give, for one kind of query, the ids to report on. $1 is the query value.
-type scope struct{ files, events, shares, accounts string }
+type scope struct{ files, events, shares, accounts, spaces string }
 
 const (
 	personUsers = `SELECT id FROM users WHERE lower(email) = $1`
 	fileIDs     = `SELECT id FROM files WHERE strpos(lower(name), $1) > 0 OR id::text = $1 OR encode(sha256, 'hex') = $1`
 )
+
+// tracedSpaces wants a condition on t after it.
+const tracedSpaces = `SELECT t.workspace_id FROM (SELECT workspace_id, user_id, ip FROM view_traces UNION ALL SELECT workspace_id, user_id, ip FROM download_traces) t WHERE `
 
 var scopes = map[string]scope{
 	"person": {
@@ -93,6 +107,7 @@ var scopes = map[string]scope{
 			UNION ALL SELECT id::text FROM request_uploaders WHERE lower(email) = $1)`,
 		shares:   `SELECT id FROM shares WHERE owner_id IN (` + personUsers + `) UNION SELECT share_id FROM share_recipients WHERE lower(email) = $1`,
 		accounts: personUsers,
+		spaces:   `SELECT workspace_id FROM workspace_members WHERE user_id IN (` + personUsers + `) UNION ` + tracedSpaces + `t.user_id IN (` + personUsers + `)`,
 	},
 	"file": {
 		files:  fileIDs,
@@ -103,6 +118,7 @@ var scopes = map[string]scope{
 			UNION SELECT share_id FROM view_traces WHERE share_id IS NOT NULL AND file_id IN (` + fileIDs + `)`,
 		accounts: `SELECT owner_id FROM files WHERE id IN (` + fileIDs + `)
 			UNION SELECT u.id FROM users u JOIN audit_log a ON a.actor_id = u.id::text WHERE a.target_id IN (SELECT id::text FROM (` + fileIDs + `) f)`,
+		spaces: `SELECT workspace_id FROM files WHERE id IN (` + fileIDs + `)`,
 	},
 	"ip": {
 		files:  `SELECT NULL::uuid WHERE $1 = ''`,
@@ -112,6 +128,7 @@ var scopes = map[string]scope{
 			UNION SELECT r.share_id FROM share_sessions x JOIN share_recipients r ON r.id = x.recipient_id WHERE x.ip = $1`,
 		accounts: `SELECT u.id FROM users u JOIN audit_log a ON a.actor_id = u.id::text AND a.ip = $1 AND a.result = 'ok'
 			UNION SELECT user_id FROM sessions WHERE ip = $1`,
+		spaces: tracedSpaces + `t.ip = $1`,
 	},
 }
 
@@ -209,5 +226,13 @@ func Find(ctx context.Context, pool *pgxpool.Pool, q Query) (*Report, error) {
 		s.Recipients = append(s.Recipients, rc)
 		return nil
 	})
+	if err != nil {
+		return nil, err
+	}
+	r.Spaces, err = list[Space](ctx, pool, &r.Truncated, `SELECT w.id, w.name, o.email, w.closed_at IS NULL AND w.expires_at > now(),
+			ARRAY(SELECT u.email FROM workspace_members m JOIN users u ON u.id = m.user_id WHERE m.workspace_id = w.id ORDER BY u.email),
+			ARRAY(SELECT DISTINCT u.email FROM (SELECT workspace_id, user_id, file_id FROM view_traces UNION ALL SELECT workspace_id, user_id, file_id FROM download_traces) t
+				JOIN users u ON u.id = t.user_id WHERE t.workspace_id = w.id AND `+only+` ORDER BY u.email)
+		FROM workspaces w JOIN users o ON o.id = w.owner_id WHERE w.id IN (`+sc.spaces+`) ORDER BY w.created_at DESC`+limit, v, kind)
 	return r, err
 }

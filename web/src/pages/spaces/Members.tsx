@@ -31,7 +31,7 @@ export default function Members({ d, onChange, onLeft }: { d: SpaceDetail; onCha
         <tbody>
           {d.members.map((m) => (
             <tr key={m.id}>
-              <td>{m.name || t("spaces.unnamed")}{m.vendor && ` (${t("spaces.vendor")})`}{!m.active && ` (${t("spaces.inactive")})`}</td>
+              <td>{m.name || t(m.id === d.me ? "spaces.you" : "spaces.unnamed")}{m.vendor && ` (${t("spaces.vendor")})`}{!m.active && ` (${t("spaces.inactive")})`}</td>
               <td>{m.email}</td>
               <td>
                 {manage && !m.owner ? (

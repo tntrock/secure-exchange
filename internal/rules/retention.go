@@ -69,14 +69,19 @@ func (s *Service) SweepRetention(ctx context.Context, store blob.Store, log *aud
 			slog.Error("retention: audit", "file", id, "err", err)
 		}
 	}
-	return n, nil
+	// a space that ended that long ago and is empty by now disappears from its managers' lists too
+	_, err = s.pool.Exec(ctx, `UPDATE workspaces w SET closed_at = now() WHERE closed_at IS NULL AND expires_at < now() - interval '30 days' - make_interval(days => $1)
+		AND NOT EXISTS (SELECT 1 FROM files WHERE workspace_id = w.id AND deleted_at IS NULL)`, r.RetentionDays)
+	return n, err
 }
 
 // eligible is the retention predicate on files f ($1 = days): shared or received through a request,
 // and every share and the request ended more than $1 days ago. An earlier version counts as shared, and as ended
-// when it was replaced.
-const eligible = `(f.request_id IS NOT NULL OR f.superseded_at IS NOT NULL OR EXISTS (SELECT 1 FROM share_files WHERE file_id = f.id))
+// when it was replaced. A file in a shared space goes $1 days after staff lost access to the ended space.
+const eligible = `(f.request_id IS NOT NULL OR f.superseded_at IS NOT NULL OR f.workspace_id IS NOT NULL OR EXISTS (SELECT 1 FROM share_files WHERE file_id = f.id))
 	  AND (f.superseded_at IS NULL OR f.superseded_at < now() - make_interval(days => $1))
+	  AND (f.workspace_id IS NULL OR f.superseded_at IS NOT NULL OR EXISTS (SELECT 1 FROM workspaces w
+	        WHERE w.id = f.workspace_id AND w.expires_at < now() - interval '30 days' - make_interval(days => $1)))
 	  AND NOT EXISTS (SELECT 1 FROM share_files sf JOIN shares sh ON sh.id = sf.share_id
 	        WHERE sf.file_id = f.id AND least(coalesce(sh.revoked_at, sh.expires_at), sh.expires_at) >= now() - make_interval(days => $1))
 	  AND (f.request_id IS NULL OR EXISTS (SELECT 1 FROM upload_requests q WHERE q.id = f.request_id
@@ -97,6 +102,10 @@ func (s *Service) claim(ctx context.Context, id uuid.UUID, days int) (key string
 		if errors.Is(err, pgx.ErrNoRows) {
 			return "", false, nil
 		}
+		return "", false, err
+	}
+	// a manager extending the space right now either commits first and is seen below, or waits
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM workspaces WHERE id = (SELECT workspace_id FROM files WHERE id = $1) FOR SHARE`, id); err != nil {
 		return "", false, err
 	}
 	var still bool

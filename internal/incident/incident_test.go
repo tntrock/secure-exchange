@@ -62,6 +62,25 @@ func TestFind(t *testing.T) {
 	if ev := r.Events[0]; ev.Actor != "r@y.com" || ev.File != "Plan" {
 		t.Fatalf("%+v", ev)
 	}
+	// a shared space is found by who is or was in it, by a file in it, and by the address something was fetched from
+	ven, space, inSpace := uuid.New(), uuid.New(), uuid.New()
+	exec(`INSERT INTO users (id, email, display_name, role) VALUES ($1, 'ven@y.com', '', 'vendor')`, ven)
+	exec(`INSERT INTO workspaces (id, name, owner_id, allow_download, watermark, expires_at) VALUES ($1, 'Bridge', $2, false, false, now() + interval '1 day')`, space, owner)
+	exec(`INSERT INTO workspace_members (workspace_id, user_id, role) VALUES ($1, $2, 'manager')`, space, owner)
+	exec(`INSERT INTO files (id, owner_id, name, content_type, size, sha256, wrapped_dek, key_id, storage_key, workspace_id, uploaded_by) VALUES ($1::uuid, $2, 'Draft', 'x', 1, '', '', 1, $1::text, $3, $2)`, inSpace, owner, space)
+	exec(`INSERT INTO view_traces (code, file_id, workspace_id, user_id, ip) VALUES ('D', $1, $2, $3, '5.6.7.8')`, inSpace, space, ven)
+	for _, q := range []Query{{Person: "own@x.com"}, {Person: "ven@y.com"}, {File: "draft"}, {IP: "5.6.7.8"}} {
+		r, err := Find(ctx, pool, q)
+		if err != nil || len(r.Spaces) != 1 {
+			t.Fatalf("%+v: %+v %v", q, r, err)
+		}
+		if s := r.Spaces[0]; s.ID != space || !s.Active || s.OwnerEmail != "own@x.com" || len(s.Members) != 1 || len(s.Got) != 1 || s.Got[0] != "ven@y.com" {
+			t.Fatalf("%+v: %+v", q, s)
+		}
+	}
+	if r, err := Find(ctx, pool, Query{File: "Plan"}); err != nil || len(r.Spaces) != 0 {
+		t.Fatalf("%+v %v", r, err)
+	}
 	if _, err := Find(ctx, pool, Query{}); !errors.Is(err, ErrQuery) {
 		t.Fatal(err)
 	}

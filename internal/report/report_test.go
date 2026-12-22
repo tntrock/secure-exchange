@@ -85,6 +85,11 @@ func TestReport(t *testing.T) {
 	share(jan, now.AddDate(0, 0, -2), nil)
 	share(jan, nil, feb)
 	share(feb, nil, nil)
+	for name, end := range map[string]time.Time{"Bridge": now.AddDate(0, 0, 4), "Tunnel": now.AddDate(0, 0, 90), "Past": now.AddDate(0, 0, -1)} {
+		exec(`INSERT INTO workspaces (id, name, owner_id, allow_download, watermark, expires_at) VALUES ($1, $2, $3, false, false, $4)`, uuid.New(), name, own, end)
+	}
+	exec(`INSERT INTO files (id, owner_id, name, content_type, size, sha256, wrapped_dek, key_id, storage_key, workspace_id, uploaded_by, created_at)
+		SELECT gen_random_uuid(), $1, 'SECRET', 'x', 0, '', '', 1, u::text, w.id, u, $3 FROM workspaces w, unnest(ARRAY[$1, $2]::uuid[]) u WHERE w.name = 'Bridge'`, own, ven, feb) // the vendor's counts
 	audit := func(actor, action, result string, at time.Time) {
 		exec(`INSERT INTO audit_log (at, actor_type, actor_id, ip, user_agent, action, target_type, target_id, result, prev_hash, hash, v) VALUES ($1, $2, '', '', '', $3, '', '', $4, '', '', 1)`, at, actor, action, result)
 	}
@@ -105,7 +110,7 @@ func TestReport(t *testing.T) {
 		t.Fatal(to)
 	}
 	for _, want := range []string{"2030-02 usage report", "New shares: 1 (4)", "Recipients: 1 (4)", "Views: 0 (1)", "Downloads: 2 (0)", "Active shares now: 4",
-		"Files: 1 (0), 1.0 MiB (0 B) in total", "Form responses: 1 (0)", "within 30 days] 1", "2030-03-06  soon@v.com", "14 days or more] 2",
+		"[Shared spaces] 2 in use, ending within 30 days: 1", "2030-03-05  Bridge (own@x.com)", "Files: 2 (0), 1.0 MiB (0 B) in total", "Form responses: 1 (0)", "within 30 days] 1", "2030-03-06  soon@v.com", "14 days or more] 2",
 		"own@x.com: 0 files, created 2030-01-20, never opened", "last opened 2030-02-09", "2030-02-01  3.0 MiB (+3.0 MiB)", "2030-03-01  1.0 MiB (-2.0 MiB)",
 		"從未開啟", "https://sx/admin/rules"} {
 		if !strings.Contains(bodies[0], want) {

@@ -1,6 +1,7 @@
 export type SpaceRole = "manager" | "member" | "viewer";
 export interface SpaceReq { name: string; description: string; allow_download: boolean; watermark: boolean; expires_at: string }
-export interface SpaceInfo extends SpaceReq { id: string; created_at: string; role: SpaceRole; ended: boolean; files: number }
+export interface SpaceInfo extends SpaceReq { id: string; created_at: string; role: SpaceRole; ended: boolean; files: number; notify: boolean }
+export interface SpaceOverview { id: string; name: string; owner_email: string; staff: number; vendors: number; files: number; bytes: number; expires_at: string; ended: boolean }
 export interface SpaceList { workspaces: SpaceInfo[]; can_create: boolean; max_days?: number }
 export interface SpacePerson { id: string; name: string; email?: string; vendor: boolean; role: SpaceRole; owner: boolean; active: boolean }
 export interface SpaceDetail { workspace: SpaceInfo; members: SpacePerson[]; me: string; can_write: boolean; can_manage: boolean; can_download: boolean; marked: boolean }
@@ -91,6 +92,7 @@ export interface IncidentReport {
   accounts: { id: string; email: string; role: UserRole; disabled: boolean; sessions: number; tokens: number }[];
   files: { id: string; name: string; owner_email: string; deleted: boolean }[];
   shares: { id: string; owner_email: string; active: boolean; created_at: string; files: string[]; recipients: { email: string; revoked: boolean; viewed_at: string | null; downloaded_at: string | null }[] }[];
+  workspaces: { id: string; name: string; owner_email: string; active: boolean; members: string[]; got: string[] }[];
   events: { at: string; actor: string; ip: string; action: string; result: string; file: string }[];
   truncated: boolean;
 }
@@ -195,6 +197,10 @@ export const api = {
   space: (id: string) => call<SpaceDetail>("GET", `/api/workspaces/${encodeURIComponent(id)}`),
   updateSpace: (id: string, r: SpaceReq) => call<void>("PUT", `/api/workspaces/${id}`, { name: r.name, description: r.description, allow_download: r.allow_download, watermark: r.watermark, expires_at: r.expires_at }),
   endSpace: (id: string) => call<void>("POST", `/api/workspaces/${id}/end`),
+  deleteSpace: (id: string) => call<void>("DELETE", `/api/workspaces/${id}`),
+  setSpaceNotify: (id: string, on: boolean) => call<void>("PUT", `/api/workspaces/${id}/notify`, { on }),
+  adminSpaces: () => call<SpaceOverview[]>("GET", "/api/admin/workspaces"),
+  adminEndSpace: (id: string) => call<void>("POST", `/api/admin/workspaces/${id}/end`),
   spaceFiles: (id: string) => call<SpaceFile[]>("GET", `/api/workspaces/${encodeURIComponent(id)}/files`),
   setSpaceMember: (id: string, email: string, role: SpaceRole) => call<void>("POST", `/api/workspaces/${id}/members`, { email, role }),
   removeSpaceMember: (id: string, user: string) => call<void>("DELETE", `/api/workspaces/${id}/members/${user}`),
@@ -222,7 +228,7 @@ export const api = {
   intakeLogout: (tk: string) => call<void>("POST", `/api/r/${encodeURIComponent(tk)}/logout`),
   sendReport: () => call<void>("POST", "/api/admin/report"),
   incident: (q: IncidentQuery) => call<IncidentReport>("POST", "/api/admin/incident", { [q.kind]: q.value }),
-  incidentContain: (what: { shares?: string[]; accounts?: string[]; email?: string }) => call<void>("POST", "/api/admin/incident/contain", what),
+  incidentContain: (what: { shares?: string[]; accounts?: string[]; workspaces?: string[]; email?: string }) => call<void>("POST", "/api/admin/incident/contain", what),
   trace: (q: { code: string } | { sha256: string } | File) => {
     if (q instanceof File) {
       const fd = new FormData();

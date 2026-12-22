@@ -33,6 +33,7 @@ const (
 	ActWorkspaceCreate       = "workspace.create"
 	ActWorkspaceUpdate       = "workspace.update"
 	ActWorkspaceEnd          = "workspace.end"
+	ActWorkspaceDelete       = "workspace.delete"
 	ActWorkspaceMember       = "workspace.member" // added, or given another role
 	ActWorkspaceMemberRemove = "workspace.member_remove"
 	ActKeyRotate             = "crypto.rotate"

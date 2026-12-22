@@ -245,3 +245,87 @@ func TestWorkspaceUploadCarriesAccess(t *testing.T) {
 		t.Fatalf("%+v", got)
 	}
 }
+
+func TestWorkspaceLifecycle(t *testing.T) {
+	e, base, file, secret := spaceEnv(t)
+	e.admin(t)
+	id := strings.TrimPrefix(base, "/api/workspaces/")
+	wantStatus(t, e, "GET", "/api/admin/workspaces", nil, 403, "")
+	wantStatus(t, e, "PUT", base+"/notify", map[string]bool{"on": false}, 204, "")
+	if _, b := e.get(t, base); !strings.Contains(string(b), `"notify":false`) {
+		t.Fatal(string(b))
+	}
+	wantStatus(t, e, "DELETE", base, nil, 403, "") // only once it has ended
+	ann := e.c.Jar
+
+	// an administrator is no member, but sees that it exists, finds it after a leak and can end it
+	e.loginAs(t, "adm@x.com", "")
+	_, b := e.get(t, "/api/admin/workspaces")
+	var all []workspace.Overview
+	if json.Unmarshal(b, &all) != nil || len(all) != 1 || all[0].Name != "Bridge" || all[0].Staff != 2 || all[0].Vendors != 1 || all[0].Files != 1 || all[0].Owner != "ann@x.com" || all[0].Ended {
+		t.Fatal(string(b))
+	}
+	for _, m := range []string{"VEN@acme.com", "ann@x.com"} { // the owner stays
+		wantStatus(t, e, "POST", "/api/admin/incident/contain", map[string]any{"email": m}, 204, "")
+	}
+	if ev := e.auditActions(t, audit.ActWorkspaceMemberRemove); len(ev) != 1 || ev[0].Event.TargetID != id {
+		t.Fatalf("%+v", ev)
+	}
+	for range 2 {
+		wantStatus(t, e, "POST", "/api/admin/incident/contain", map[string]any{"workspaces": []string{id, uuid.NewString()}}, 204, "")
+		wantStatus(t, e, "POST", "/api/admin/workspaces/"+id+"/end", nil, 204, "")
+	}
+	wantStatus(t, e, "POST", "/api/admin/workspaces/x/end", nil, 404, "")
+	if ev := e.auditActions(t, audit.ActWorkspaceEnd); len(ev) != 1 || ev[0].Event.Detail["incident"] != true {
+		t.Fatalf("%+v", ev)
+	}
+	e.loginAs(t, "ven@acme.com", secret)
+	wantStatus(t, e, "GET", base, nil, 404, "")
+
+	e.c.Jar = ann
+	wantStatus(t, e, "GET", base+"/files/"+file.String()+"/content", nil, 200, "")
+	wantStatus(t, e, "DELETE", base, nil, 204, "")
+	wantStatus(t, e, "GET", base, nil, 404, "")
+	var gone bool
+	if err := e.pool.QueryRow(context.Background(), `SELECT deleted_at IS NOT NULL FROM files WHERE id = $1`, file).Scan(&gone); err != nil || !gone {
+		t.Fatal(gone, err)
+	}
+	if ev := e.auditActions(t, audit.ActWorkspaceDelete); len(ev) != 1 || ev[0].Event.Detail["name"] != "Bridge" {
+		t.Fatalf("%+v", ev)
+	}
+}
+
+// A database that fails answers 500 everywhere: nothing is let through, and nothing looks like a success.
+func TestWorkspaceDatabaseFailure(t *testing.T) {
+	e, base, _, _ := spaceEnv(t)
+	e.admin(t)
+	id := strings.TrimPrefix(base, "/api/workspaces/")
+	breaks := func(sql, undo string, calls ...[]any) {
+		t.Helper()
+		if _, err := e.pool.Exec(context.Background(), sql); err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range calls {
+			var body any
+			if len(c) > 2 {
+				body = c[2]
+			}
+			if resp, b := e.do(t, c[0].(string), c[1].(string), body); resp.StatusCode != 500 {
+				t.Errorf("%s: %s %s: %d %s", sql, c[0], c[1], resp.StatusCode, b)
+			}
+		}
+		if _, err := e.pool.Exec(context.Background(), undo); err != nil {
+			t.Fatal(err)
+		}
+	}
+	breaks(`ALTER TABLE vendor_orgs RENAME TO x`, `ALTER TABLE x RENAME TO vendor_orgs`, []any{"GET", base}, []any{"GET", base + "/files"})
+	breaks(`ALTER TABLE workspace_members RENAME digest_to TO x`, `ALTER TABLE workspace_members RENAME x TO digest_to`, []any{"PUT", base + "/notify", map[string]bool{"on": true}})
+	breaks(`ALTER TABLE workspace_members RENAME TO x`, `ALTER TABLE x RENAME TO workspace_members`, []any{"GET", "/api/workspaces"}, []any{"GET", base},
+		[]any{"POST", "/api/workspaces", map[string]any{"name": "New", "expires_at": time.Now().Add(48 * time.Hour)}})
+	wantStatus(t, e, "PUT", base+"/notify", "no object", 400, "")
+	wantStatus(t, e, "POST", "/api/workspaces", "no object", 400, "")
+	e.loginAs(t, "adm@x.com", "")
+	breaks(`ALTER TABLE workspaces RENAME TO x`, `ALTER TABLE x RENAME TO workspaces`, []any{"GET", "/api/admin/workspaces"}, []any{"POST", "/api/admin/workspaces/" + id + "/end"},
+		[]any{"POST", "/api/admin/incident/contain", map[string]any{"workspaces": []string{id}}}, []any{"POST", "/api/admin/incident/contain", map[string]any{"email": "ven@acme.com"}},
+		[]any{"POST", "/api/admin/incident", map[string]string{"ip": "1.2.3.4"}})
+}

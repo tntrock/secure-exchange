@@ -625,6 +625,8 @@ token 以建立者的身分操作，但只能做建立時勾選的事（列出�
 - 檔案曾放入分享，或是透過上傳請求收到的；
 - 且**所有**引用它的分享與上傳請求都已結束（過期或撤銷）超過 N 天。
 
+被新版本取代的舊版，在取代滿 N 天後清除（若來自上傳請求，也須等請求結束滿 N 天）。
+
 從未分享過的檔案，以及廠商直接上傳、從未被分享過的檔案，**不會**被清除。清除會寫入稽核紀錄 `file.retention_delete`（`actor_type` 為 `system`）。清除後無法復原，調低保存天數前請先確認備份。
 
 表單的回覆也適用保存天數：表單截止或關閉超過 N 天後，系統刪除它的所有回覆與附件（已存到員工「我的檔案」的附件除外），並寫入稽核紀錄 `form.retention_delete`。超過 24 小時未送出的填寫草稿與其附件，不論保存天數，每小時清除一次。
@@ -793,7 +795,7 @@ worker 會用 LibreOffice、poppler 與 FFmpeg 處理不受信任的檔案，因
 | 類別 | 事件 |
 |---|---|
 | 登入 | `auth.login.ok`、`auth.login.fail`、`auth.logout`、`auth.totp.enable` |
-| 檔案 | `file.upload`、`file.download`、`file.view`、`file.delete`、`file.scan` |
+| 檔案 | `file.upload`、`file.download`、`file.view`、`file.replace`（換新版本，或換回舊版本）、`file.delete`、`file.scan` |
 | 分享 | `share.create`、`share.update`（變更的欄位與檔案 ID）、`share.revoke`、`share.recipient.add`、`share.recipient.revoke`、`share.otp.request`、`share.otp.verify`、`share.ack`（同意分享要求的內容） |
 | 上傳請求 | `request.create`、`request.revoke`、`request.otp.request`、`request.otp.verify` |
 | 表單 | `form.create`、`form.update`、`form.copy`、`form.close`、`form.delete`、`form.otp.request`、`form.otp.verify`、`form.open`（開啟公開表單）、`form.submit`（含驗證失敗的欄位名稱，不含答案）、`form.admin_view`（管理員開啟他人的表單）、`form.response.view`（`detail.admin` 為 `true` 表示管理員檢視）、`form.response.delete`、`form.file.save`、`form.export`、`form.retention_delete` |

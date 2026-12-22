@@ -1,7 +1,8 @@
 export interface Me { id: string; email: string; display_name: string; role: string; totp_enabled: boolean; auth_source?: string; version?: string }
 export type MarkMethod = "pdf_pages" | "pdf_meta" | "image_visible" | "image_invisible" | "ooxml_meta" | "odf_meta" | "none";
 export type ScanStatus = "none" | "pending" | "clean" | "infected" | "skipped" | "error";
-export interface FileInfo { id: string; name: string; content_type: string; size: number; sha256: string; created_at: string; preview_status: "pending" | "ready" | "failed" | "unsupported" | "too_large"; preview_kind: string; scan_status: ScanStatus; scan_result: string | null; request_id: string | null; vendor_email: string | null; mark: { watermark: MarkMethod; plain: MarkMethod; degraded: boolean } }
+export interface FileInfo { id: string; name: string; content_type: string; size: number; sha256: string; created_at: string; preview_status: "pending" | "ready" | "failed" | "unsupported" | "too_large"; preview_kind: string; scan_status: ScanStatus; scan_result: string | null; request_id: string | null; vendor_email: string | null; mark: { watermark: MarkMethod; plain: MarkMethod; degraded: boolean }; version?: number; versions?: number }
+export interface FileVersion { id: string; version: number; name: string; size: number; created_at: string; current: boolean }
 
 export interface ShareReq {
   file_ids: string[]; emails: string[]; vendor_ids?: string[]; allow_download: boolean; watermark: boolean;
@@ -173,6 +174,8 @@ export const api = {
   totpSetup: () => call<{ otpauth_url: string }>("POST", "/api/me/totp/setup"),
   totpEnable: (code: string) => call<void>("POST", "/api/me/totp/enable", { code }),
   files: () => call<FileInfo[]>("GET", "/api/files"),
+  fileVersions: (id: string) => call<FileVersion[]>("GET", `/api/files/${id}/versions`),
+  replaceFile: (id: string, next: string) => call<{ version: number; shares: number }>("POST", `/api/files/${id}/replace`, { with: next }),
   deleteFile: (id: string) => call<void>("DELETE", `/api/files/${id}`),
   createShare: (r: ShareReq) => call<{ id: string }>("POST", "/api/shares", r),
   shares: () => call<ShareSummary[]>("GET", "/api/shares"),

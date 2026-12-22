@@ -24,9 +24,10 @@ func (s *server) listFiles(w http.ResponseWriter, r *http.Request) {
 	u := auth.UserFrom(r.Context())
 	rows, err := s.Pool.Query(r.Context(), `SELECT f.id, f.name, f.content_type, f.size, f.sha256, f.created_at,
 			COALESCE(p.status, 'unsupported'), COALESCE(p.kind, 'none'), COALESCE(p.width, 0), COALESCE(p.height, 0),
-			f.scan_status, f.scan_result, f.request_id, v.email
+			f.scan_status, f.scan_result, f.request_id, v.email, f.version,
+			(SELECT count(*) FROM files x WHERE x.series_id = f.series_id AND x.deleted_at IS NULL)
 		FROM files f LEFT JOIN file_previews p ON p.file_id = f.id LEFT JOIN users v ON v.id = f.vendor_id
-		WHERE f.owner_id = $1 AND f.deleted_at IS NULL AND (f.form_field IS NULL OR f.form_saved) -- form attachments live on the form until saved
+		WHERE f.owner_id = $1 AND f.deleted_at IS NULL AND f.superseded_at IS NULL AND (f.form_field IS NULL OR f.form_saved) -- form attachments live on the form until saved
 		ORDER BY f.created_at DESC`, u.ID)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, errBody("internal"))
@@ -47,6 +48,8 @@ func (s *server) listFiles(w http.ResponseWriter, r *http.Request) {
 		RequestID     *uuid.UUID `json:"request_id"`
 		VendorEmail   *string    `json:"vendor_email"`
 		Mark          fileMark   `json:"mark"`
+		Version       int        `json:"version"`
+		Versions      int        `json:"versions"` // live ones, 0 when there was never another
 	}
 	out := []item{}
 	for rows.Next() {
@@ -54,7 +57,7 @@ func (s *server) listFiles(w http.ResponseWriter, r *http.Request) {
 		var sum []byte
 		var width, height int
 		var at time.Time
-		if err := rows.Scan(&it.ID, &it.Name, &it.ContentType, &it.Size, &sum, &at, &it.PreviewStatus, &it.PreviewKind, &width, &height, &it.ScanStatus, &it.ScanResult, &it.RequestID, &it.VendorEmail); err != nil {
+		if err := rows.Scan(&it.ID, &it.Name, &it.ContentType, &it.Size, &sum, &at, &it.PreviewStatus, &it.PreviewKind, &width, &height, &it.ScanStatus, &it.ScanResult, &it.RequestID, &it.VendorEmail, &it.Version, &it.Versions); err != nil {
 			writeJSON(w, http.StatusInternalServerError, errBody("internal"))
 			return
 		}
@@ -130,22 +133,26 @@ func (s *server) deleteFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u := auth.UserFrom(r.Context())
-	tag, err := s.Pool.Exec(r.Context(), `UPDATE files SET deleted_at = now() WHERE id = $1 AND owner_id = $2 AND deleted_at IS NULL`, f.id, u.ID)
+	keys, err := s.deleteIDs(r, u.ID, f.id)
 	if err != nil {
+		slog.Error("delete file", "file", f.id, "err", err)
 		writeJSON(w, http.StatusInternalServerError, errBody("internal"))
 		return
 	}
-	if tag.RowsAffected() == 0 {
+	if len(keys) == 0 {
 		writeJSON(w, http.StatusNotFound, errBody("not_found"))
 		return
 	}
-	if err := s.Store.Delete(context.WithoutCancel(r.Context()), f.key); err != nil { // the row is already marked deleted
-		slog.Error("blob delete", "file", f.id, "err", err)
+	ctx := context.WithoutCancel(r.Context()) // the rows are already marked deleted
+	for id, key := range keys {
+		if err := s.Store.Delete(ctx, key); err != nil {
+			slog.Error("blob delete", "file", id, "err", err)
+		}
+		if err := preview.DeleteItems(ctx, s.Pool, s.Store, id); err != nil {
+			slog.Error("preview items delete", "file", id, "err", err)
+		}
+		s.record(r, audit.Event{ActorID: u.ID.String(), Action: audit.ActDelete, TargetType: "file", TargetID: id.String(), Result: "ok"})
 	}
-	if err := preview.DeleteItems(context.WithoutCancel(r.Context()), s.Pool, s.Store, f.id); err != nil {
-		slog.Error("preview items delete", "file", f.id, "err", err)
-	}
-	s.record(r, audit.Event{ActorID: u.ID.String(), Action: audit.ActDelete, TargetType: "file", TargetID: f.id.String(), Result: "ok"})
 	w.WriteHeader(http.StatusNoContent)
 }
 

@@ -5,6 +5,7 @@ import { useExternal } from "../useExternal";
 import { api, fmtDate, fmtSize, type FileInfo } from "../api";
 import Uploader from "../components/Uploader";
 import ShareDialog from "../components/ShareDialog";
+import Versions from "../components/Versions";
 import Viewer from "../components/Viewer";
 import ScanBadge from "../components/ScanBadge";
 
@@ -18,6 +19,7 @@ export default function Files() {
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [dlg, setDlg] = useState(false);
   const [viewing, setViewing] = useState("");
+  const [versionsOf, setVersionsOf] = useState<FileInfo | null>(null);
   const external = useExternal();
   const toggle = (id: string) => setSel((s) => { const n = new Set(s); if (!n.delete(id)) n.add(id); return n; });
 
@@ -33,7 +35,7 @@ export default function Files() {
   }, [anyPending, refresh]);
 
   const del = async (f: FileInfo) => {
-    if (!confirm(t("files.confirmDelete", { name: f.name }))) return;
+    if (!confirm(t((f.versions ?? 0) > 1 ? "files.confirmDeleteAll" : "files.confirmDelete", { name: f.name }))) return;
     try {
       await api.deleteFile(f.id);
       refresh();
@@ -50,6 +52,7 @@ export default function Files() {
       {sel.size > 0 && <p><button onClick={() => setDlg(true)}>{t("share.create")} ({t("share.selected", { count: sel.size })})</button></p>}
       {dlg && <ShareDialog fileIds={[...sel]} files={files.filter((f) => sel.has(f.id))} notReady={files.some((f) => sel.has(f.id) && f.preview_status !== "ready")} onClose={() => setDlg(false)} />}
       {viewing && <Viewer base={`/api/files/${viewing}/preview`} onClose={() => setViewing("")} />}
+      {versionsOf && <Versions key={versionsOf.id} file={versionsOf} onChange={() => { setSel(new Set()); refresh(); }} onClose={() => setVersionsOf(null)} />}
       {err && <p className="error" role="alert">{err}</p>}
       {files.length === 0 ? (
         <p>{t("files.empty")}</p>
@@ -73,6 +76,7 @@ export default function Files() {
                 <td><input type="checkbox" aria-label={f.name} checked={sel.has(f.id)} disabled={!usable(f)} onChange={() => toggle(f.id)} /></td>
                 <td>
                   {f.name}
+                  {(f.versions ?? 0) > 1 && <div><small>{t("versions.number", { version: f.version })}</small></div>}
                   {f.vendor_email && <div><small>{t("files.fromVendor")} {f.vendor_email}</small></div>}
                   {f.request_id && !f.vendor_email && <div><small><Link to={`/requests/${f.request_id}`}>{t("files.fromRequest")}</Link></small></div>}
                 </td>
@@ -84,6 +88,7 @@ export default function Files() {
                 <td>
                   {f.preview_status === "ready" && <><button disabled={!usable(f)} onClick={() => setViewing(f.id)}>{t("viewer.open")}</button>{" "}</>}
                   {usable(f) ? <a href={`/api/files/${f.id}/content`} download>{t("files.download")}</a> : <span aria-disabled="true">{t("files.download")}</span>}{" "}
+                  {usable(f) && <><button onClick={() => setVersionsOf(f)}>{t("versions.open")}</button>{" "}</>}
                   <button onClick={() => del(f)}>{t("files.delete")}</button>
                 </td>
               </tr>

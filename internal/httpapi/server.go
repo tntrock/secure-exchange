@@ -21,6 +21,7 @@ import (
 	"github.com/tntrock/secure-exchange/internal/config"
 	"github.com/tntrock/secure-exchange/internal/forms"
 	"github.com/tntrock/secure-exchange/internal/intake"
+	"github.com/tntrock/secure-exchange/internal/report"
 	"github.com/tntrock/secure-exchange/internal/rules"
 	"github.com/tntrock/secure-exchange/internal/share"
 	"github.com/tntrock/secure-exchange/internal/sxcrypto"
@@ -40,6 +41,7 @@ type Deps struct {
 	Store          blob.Store
 	Shares         *share.Service
 	Alerts         *alert.Service
+	Reports        *report.Service
 	Tokens         *apitoken.Service
 	Requests       *intake.Service
 	Forms          *forms.Service
@@ -212,6 +214,7 @@ func (s *server) routes() *http.ServeMux {
 	mux.Handle("GET /api/vendor/uploads", s.requireVendor(s.listVendorUploads))
 	mux.Handle("GET /api/invite/{token}", recipIP(s.inviteInfo))
 	mux.Handle("POST /api/invite/{token}", recipIP(s.activateVendor))
+	mux.Handle("POST /api/admin/report", s.requireAdmin(s.sendReport))
 	mux.Handle("POST /api/admin/incident", s.requireAdmin(s.incidentLookup))
 	mux.Handle("POST /api/admin/incident/contain", s.requireAdmin(s.incidentContain))
 	mux.Handle("POST /api/admin/trace", perIP(s.requireAdmin(s.trace)))

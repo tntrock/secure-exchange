@@ -69,6 +69,14 @@ func Alerts(lines []string, url string) (string, string) {
 			fmt.Sprintf("The audit log shows the activity below. Please check whether it is expected:\n%s\n\nReview it here:\n%s", list, url)
 }
 
+// MonthlyReport wraps the two ready-made texts of the administrators' monthly summary.
+func MonthlyReport(month, zh, en, sharesURL, rulesURL string) (string, string) {
+	return subject(month+" 使用報告", month+" usage report"),
+		fmt.Sprintf("%s\n檢視所有分享：%s\n關閉每月報告：%s", zh, sharesURL, rulesURL) +
+			sep +
+			fmt.Sprintf("%s\nAll shares: %s\nTurn this monthly report off: %s", en, sharesURL, rulesURL)
+}
+
 // NewNetwork tells a staff member that their account was used from a network it had not been used from.
 func NewNetwork(ip string, at time.Time, baseURL string) (string, string) {
 	when := at.UTC().Format("2006-01-02 15:04 UTC")

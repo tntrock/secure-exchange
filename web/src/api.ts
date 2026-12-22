@@ -63,6 +63,7 @@ export interface Rules {
   forms_public: "off" | "no_files" | "on"; forms_max_responses: number;
   api_token_max_days: number;
   alert_files_per_hour: number; alert_failed_logins: number; alert_new_network: boolean;
+  monthly_report: boolean;
 }
 
 export interface TraceHit {
@@ -191,6 +192,7 @@ export const api = {
   intakeVerify: (tk: string, email: string, code: string) => call<IntakeFiles>("POST", `/api/r/${encodeURIComponent(tk)}/verify`, { email, code }),
   intakeFiles: (tk: string) => call<IntakeFiles>("GET", `/api/r/${encodeURIComponent(tk)}/files`),
   intakeLogout: (tk: string) => call<void>("POST", `/api/r/${encodeURIComponent(tk)}/logout`),
+  sendReport: () => call<void>("POST", "/api/admin/report"),
   incident: (q: IncidentQuery) => call<IncidentReport>("POST", "/api/admin/incident", { [q.kind]: q.value }),
   incidentContain: (what: { shares?: string[]; accounts?: string[]; email?: string }) => call<void>("POST", "/api/admin/incident/contain", what),
   trace: (q: { code: string } | { sha256: string } | File) => {

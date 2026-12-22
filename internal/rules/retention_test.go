@@ -3,6 +3,7 @@ package rules
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"testing"
 
 	"github.com/google/uuid"
@@ -11,6 +12,7 @@ import (
 	"github.com/tntrock/secure-exchange/internal/audit"
 	"github.com/tntrock/secure-exchange/internal/blob"
 	"github.com/tntrock/secure-exchange/internal/db/testdb"
+	"github.com/tntrock/secure-exchange/internal/sxcrypto"
 )
 
 type retFx struct {
@@ -91,7 +93,7 @@ func TestSweepRetention(t *testing.T) {
 	if err := s.Seed(ctx, 30); err != nil {
 		t.Fatal(err)
 	}
-	log := audit.New(pool)
+	log := audit.New(pool, testKeys)
 
 	revoked8 := f.file(nil, false)
 	f.share(true, "-8 days", revoked8)
@@ -152,7 +154,7 @@ func retSetup(t *testing.T) (retFx, *Service, *audit.Log) {
 		t.Fatal(err)
 	}
 	f.exec(`UPDATE site_rules SET retention_days = 7`)
-	return f, s, audit.New(pool)
+	return f, s, audit.New(pool, testKeys)
 }
 
 func TestSweepRetentionLaterShared(t *testing.T) {
@@ -203,3 +205,11 @@ func TestSweepRetentionRevokedAfterExpiry(t *testing.T) {
 		t.Fatal("wrong files deleted")
 	}
 }
+
+var testKeys = func() *sxcrypto.Keyring {
+	k, err := sxcrypto.ParseKeyring("1:"+base64.StdEncoding.EncodeToString(make([]byte, 32)), 1)
+	if err != nil {
+		panic(err)
+	}
+	return k
+}()

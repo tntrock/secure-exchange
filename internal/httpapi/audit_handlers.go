@@ -127,18 +127,18 @@ func (s *server) auditExport(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) auditVerify(w http.ResponseWriter, r *http.Request) {
-	checked, bad, err := s.Audit.Verify(r.Context())
+	rep, err := s.Audit.Verify(r.Context())
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, errBody("internal"))
 		return
 	}
 	res := "ok"
-	if bad != 0 {
+	if rep.BadID != 0 || rep.LostID != 0 {
 		res = "broken"
 	}
 	s.record(r, audit.Event{ActorID: auth.UserFrom(r.Context()).ID.String(), Action: audit.ActAuditVerify,
-		Result: res, Detail: map[string]any{"checked": checked, "bad_id": bad}})
-	writeJSON(w, http.StatusOK, map[string]int64{"checked": checked, "bad_id": bad})
+		Result: res, Detail: map[string]any{"checked": rep.Checked, "bad_id": rep.BadID, "lost_id": rep.LostID}})
+	writeJSON(w, http.StatusOK, map[string]int64{"checked": rep.Checked, "bad_id": rep.BadID, "lost_id": rep.LostID})
 }
 
 func (s *server) auditForwarding(w http.ResponseWriter, r *http.Request) {

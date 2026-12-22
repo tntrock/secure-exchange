@@ -29,8 +29,8 @@ func TestMigrationsApply(t *testing.T) {
 func TestAuditLogImmutable(t *testing.T) {
 	pool := testdb.New(t)
 	ctx := context.Background()
-	if _, err := pool.Exec(ctx, `INSERT INTO audit_log (at, actor_type, actor_id, ip, user_agent, action, target_type, target_id, result, prev_hash, hash)
-		VALUES (now(), 'user', 'u1', '1.2.3.4', 'ua', 'login', 'user', 'u1', 'ok', '\x00', '\x01')`); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO audit_log (at, actor_type, actor_id, ip, user_agent, action, target_type, target_id, result, prev_hash, hash, v)
+		VALUES (now(), 'user', 'u1', '1.2.3.4', 'ua', 'login', 'user', 'u1', 'ok', '\x00', '\x01', 2)`); err != nil {
 		t.Fatal(err)
 	}
 	for _, q := range []string{"UPDATE audit_log SET action = 'tampered'", "DELETE FROM audit_log"} {

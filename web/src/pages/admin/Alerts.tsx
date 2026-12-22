@@ -33,7 +33,7 @@ export default function Alerts() {
               <tr key={a.id}>
                 <td>{fmtDate(a.last_at, i18n.language)}</td>
                 <td>{what(a)}</td>
-                <td>{a.kind === "logins_ip" ? a.subject : <Link to={`/admin/audit?${new URLSearchParams({ actor: a.label || a.subject })}`}>{a.label || a.subject}</Link>}</td>
+                <td>{a.kind === "audit_lost" ? `#${a.subject}` : a.kind === "logins_ip" ? a.subject : <Link to={`/admin/audit?${new URLSearchParams({ actor: a.label || a.subject })}`}>{a.label || a.subject}</Link>}</td>
                 <td>{a.ip}</td>
                 <td>{a.acked_at ? t("alerts.ackedBy", { who: a.acked_by }) : <button onClick={() => api.ackAlert(a.id).then(refresh, () => setErr(t("app.error")))}>{t("alerts.ack")}</button>}</td>
               </tr>

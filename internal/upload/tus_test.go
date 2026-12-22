@@ -73,7 +73,7 @@ func newEnv(t *testing.T) *env {
 		}
 		e.users[name] = u
 	}
-	e.h = NewHandler(pool, keys, flakyStore{store, &e.failPut}, audit.New(pool), e.staging, testMax, nil, config.PreviewConfig{MaxBytes: testMax, MaxVideoBytes: testMax}, e.rules, nil).(*handler)
+	e.h = NewHandler(pool, keys, flakyStore{store, &e.failPut}, audit.New(pool, keys), e.staging, testMax, nil, config.PreviewConfig{MaxBytes: testMax, MaxVideoBytes: testMax}, e.rules, nil).(*handler)
 	h := e.h
 	// stands in for httpapi's requireUser
 	e.ts = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -178,7 +178,7 @@ func TestTusFullUpload(t *testing.T) {
 		t.Fatal("missing Tus-Resumable")
 	}
 	e.readBack(id, data)
-	ents, _, err := audit.New(e.pool).List(context.Background(), audit.Filter{ActionPrefix: audit.ActUpload})
+	ents, _, err := audit.New(e.pool, e.keys).List(context.Background(), audit.Filter{ActionPrefix: audit.ActUpload})
 	if err != nil || len(ents) != 1 || ents[0].Event.TargetID != id || ents[0].Event.ActorID != e.users["a"].ID.String() {
 		t.Fatalf("audit: %v %+v", err, ents)
 	}

@@ -45,7 +45,7 @@ func TestShareEndToEnd(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	users, log := auth.NewUsers(pool, keys), audit.New(pool)
+	users, log := auth.NewUsers(pool, keys), audit.New(pool, keys)
 	if _, err := users.Create(context.Background(), "a@x.com", "A", "staff", "password-12345"); err != nil {
 		t.Fatal(err)
 	}
@@ -177,8 +177,8 @@ func TestShareEndToEnd(t *testing.T) {
 			t.Fatalf("audit %s: %v %+v", want.action, err, ents)
 		}
 	}
-	if _, bad, err := log.Verify(ctx); err != nil || bad != 0 {
-		t.Fatalf("audit chain: bad=%d err=%v", bad, err)
+	if rep, err := log.Verify(ctx); err != nil || rep.BadID != 0 {
+		t.Fatalf("audit chain: bad=%d err=%v", rep.BadID, err)
 	}
 
 	// secrets at rest: no code or link token in any text/bytea column of the share and mail tables

@@ -59,7 +59,7 @@ func newFormsEnv(t *testing.T) *formsEnv {
 	if err != nil {
 		t.Fatal(err)
 	}
-	users, log := auth.NewUsers(pool, keys), audit.New(pool)
+	users, log := auth.NewUsers(pool, keys), audit.New(pool, keys)
 	ctx := context.Background()
 	if _, err := users.Create(ctx, "owner@x.com", "Olivia", "staff", "password-12345"); err != nil {
 		t.Fatal(err)

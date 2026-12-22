@@ -260,9 +260,24 @@ networks:
 | 停用／啟用 | 停用會立即結束該帳號所有登入中的連線，該帳號建立的分享與上傳請求也立即失效（見[全站分享瀏覽](#全站分享瀏覽)）。啟用可恢復。 |
 | 變更角色 | 員工與管理員互轉，僅限本機帳號。 |
 | 重設 TOTP | 見下方「員工遺失雙因素驗證裝置」與[廠商遺失驗證器裝置](#廠商遺失驗證器裝置)。 |
+| 移交資料 | 僅適用於已停用的員工或管理員，見[員工離職：移交資料](#員工離職移交資料)。 |
 | 重新邀請 | 僅適用於狀態為「已邀請」的員工，寄出新連結並讓舊連結失效。 |
 
 初始管理員仍由 `SX_INIT_ADMIN_*` 環境變數在第一次啟動時建立。LDAP 網域登入見[網域帳號（LDAP/AD）](#網域帳號ldapad)；OIDC 單一登入見[單一登入帳號（OIDC / Entra ID）](#單一登入帳號oidc--entra-id)。外部登入來源（LDAP、OIDC）的帳號仍可在這裡停用與啟用；但角色與雙因素驗證由外部來源決定，不能在這裡變更角色或重設 TOTP。
+
+### 員工離職：移交資料
+
+1. 在「使用者」頁**停用**離職員工。他建立的分享、上傳請求與表單會立即停止運作。
+2. 按該列的「移交資料…」，確認數量，選擇新的擁有者（有效的員工或管理員），按「移交」。
+
+會移交的有：未刪除的檔案、分享、上傳請求、表單（含回覆），以及由他建立的廠商帳號。移交後：
+
+- 原有連結與收件人不變；**尚未到期、未撤銷的分享、上傳請求與表單會恢復運作**，之後的通知改寄給新的擁有者。不想恢復的項目，請先在「所有分享」、「所有表單」撤銷或關閉再移交。
+- 新的擁有者可以開啟與下載這些檔案，並會收到通知信。
+- 新的擁有者若因此超過儲存配額，仍會完成移交，但在低於配額前不能再上傳。
+- 操作寫入稽核紀錄 `user.handover`，含新的擁有者與數量。移交無法一鍵復原，因為兩人的資料會合在一起。
+
+> 管理員平常只能以浮水印檢視他人的檔案，移交則會讓接手者取得原檔。請依貴組織的規定處理，必要時由第二位管理員複核稽核紀錄。
 
 ### 員工遺失雙因素驗證裝置
 
@@ -756,7 +771,7 @@ worker 會用 LibreOffice、poppler 與 FFmpeg 處理不受信任的檔案，因
 | 分享 | `share.create`、`share.update`（變更的欄位與檔案 ID）、`share.revoke`、`share.recipient.add`、`share.recipient.revoke`、`share.otp.request`、`share.otp.verify` |
 | 上傳請求 | `request.create`、`request.revoke`、`request.otp.request`、`request.otp.verify` |
 | 表單 | `form.create`、`form.update`、`form.copy`、`form.close`、`form.delete`、`form.otp.request`、`form.otp.verify`、`form.open`（開啟公開表單）、`form.submit`（含驗證失敗的欄位名稱，不含答案）、`form.admin_view`（管理員開啟他人的表單）、`form.response.view`（`detail.admin` 為 `true` 表示管理員檢視）、`form.response.delete`、`form.file.save`、`form.export`、`form.retention_delete` |
-| 使用者 | `user.create`、`user.activate`、`user.disable`、`user.enable`、`user.role`、`user.totp_reset`、`user.reinvite`、`user.password`（本人變更密碼；`fail` 為目前密碼輸入錯誤） |
+| 使用者 | `user.create`、`user.activate`、`user.disable`、`user.enable`、`user.role`、`user.totp_reset`、`user.reinvite`、`user.handover`、`user.password`（本人變更密碼；`fail` 為目前密碼輸入錯誤） |
 | 異常警示 | `alert.raise`（系統發現異常）、`alert.ack`（管理員標為已處理） |
 | API token | `token.create`、`token.delete`；經由 token 的其他動作在 `detail.api_token` 記錄 token 的 ID |
 | 廠商 | `vendor.create`、`vendor.approve`、`vendor.reject`、`vendor.disable`、`vendor.enable`、`vendor.expiry`、`vendor.reinvite`、`vendor.activate` |

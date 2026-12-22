@@ -126,6 +126,33 @@ func (s *server) setUserRole(w http.ResponseWriter, r *http.Request) {
 	})(w, r)
 }
 
+func (s *server) userHoldings(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathUUID(w, r, "id")
+	if !ok {
+		return
+	}
+	h, err := s.Accounts.Holdings(r.Context(), id)
+	if err != nil {
+		accountErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, h)
+}
+
+// handoverUser gives everything a disabled account owns to another staff account.
+func (s *server) handoverUser(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		To uuid.UUID `json:"to"`
+	}
+	if !readJSON(w, r, &in) {
+		return
+	}
+	s.userAction(audit.ActUserHandover, func(r *http.Request, _ *auth.User, id uuid.UUID) (map[string]any, error) {
+		h, err := s.Accounts.Handover(r.Context(), id, in.To)
+		return map[string]any{"to": in.To, "moved": h}, err
+	})(w, r)
+}
+
 func (s *server) resetUserTOTP(r *http.Request, u *auth.User, id uuid.UUID) (map[string]any, error) {
 	return nil, s.Accounts.ResetTOTP(r.Context(), u, id)
 }

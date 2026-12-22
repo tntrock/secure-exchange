@@ -130,6 +130,7 @@
     "title": "使用者", "new": "新增員工帳號", "email": "電子郵件", "name": "顯示名稱", "role": "角色", "source": "來源", "statusLabel": "狀態", "totp": "TOTP", "lastLogin": "上次登入",
     "create": "建立並邀請", "listTitle": "所有帳號", "disable": "停用", "enable": "啟用", "resetTotp": "重設 TOTP", "reinvite": "重新邀請",
     "confirmReset": "確定重設 {{email}} 的雙因素驗證？", "confirmDisable": "確定停用 {{email}}？其登入工作階段會立即結束。", "confirmDemote": "確定將 {{email}} 由管理員降為員工？", "yes": "是", "no": "否", "never": "從未",
+    "handover": { "open": "移交資料…", "title": "移交 {{email}} 的資料", "has": "擁有檔案 {{files}} 個（{{size}}）、分享 {{shares}} 個、上傳請求 {{requests}} 個、表單 {{forms}} 個、廠商帳號 {{vendors}} 個。", "note": "全部資料會移交給新的擁有者，對方可以開啟與下載這些檔案。尚未到期的分享、上傳請求與表單會恢復運作。移交後無法一鍵復原。", "to": "新的擁有者", "submit": "移交", "cancel": "取消", "confirm": "確定將 {{from}} 的所有資料移交給 {{to}}？" },
     "roles": { "staff": "員工", "admin": "管理員", "vendor": "廠商" },
     "sources": { "local": "本機", "ldap": "網域", "oidc": "單一登入" },
     "status": { "invited": "已邀請", "active": "有效", "disabled": "已停用", "pending": "待核准", "rejected": "已拒絕", "expired": "已過期" },

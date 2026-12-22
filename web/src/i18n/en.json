@@ -130,6 +130,7 @@
     "title": "Users", "new": "New staff account", "email": "Email", "name": "Display name", "role": "Role", "source": "Source", "statusLabel": "Status", "totp": "TOTP", "lastLogin": "Last login",
     "create": "Create and invite", "listTitle": "All accounts", "disable": "Disable", "enable": "Enable", "resetTotp": "Reset TOTP", "reinvite": "Reinvite",
     "confirmReset": "Reset two-factor authentication for {{email}}?", "confirmDisable": "Disable {{email}}? Their sessions end immediately.", "confirmDemote": "Demote {{email}} from administrator to staff?", "yes": "Yes", "no": "No", "never": "Never",
+    "handover": { "open": "Hand over…", "title": "Hand over from {{email}}", "has": "Owns {{files}} files ({{size}}), {{shares}} shares, {{requests}} upload requests, {{forms}} forms and {{vendors}} vendor accounts.", "note": "Everything moves to the new owner, who can open and download the files. Shares, requests and forms that have not expired start working again. This cannot be undone in one step.", "to": "New owner", "submit": "Hand over", "cancel": "Cancel", "confirm": "Give everything from {{from}} to {{to}}?" },
     "roles": { "staff": "Staff", "admin": "Administrator", "vendor": "Vendor" },
     "sources": { "local": "Local", "ldap": "Domain", "oidc": "SSO" },
     "status": { "invited": "Invited", "active": "Active", "disabled": "Disabled", "pending": "Pending approval", "rejected": "Rejected", "expired": "Expired" },

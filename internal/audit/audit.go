@@ -63,6 +63,7 @@ const (
 	ActUserReinvite  = "user.reinvite"
 	ActUserActivate  = "user.activate"
 	ActUserPassword  = "user.password"
+	ActUserHandover  = "user.handover"
 
 	ActAlertRaise = "alert.raise"
 	ActAlertAck   = "alert.ack"

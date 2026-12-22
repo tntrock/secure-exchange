@@ -86,6 +86,14 @@ func PasswordChanged(baseURL string) (string, string) {
 			fmt.Sprintf("The password of your account was just changed. Other devices were signed out and API tokens deleted.\n\nIf this was not you, ask your administrator to disable your account at once:\n%s", baseURL)
 }
 
+// Handover tells a staff member that a colleague's files, shares, requests, forms and vendors are now theirs.
+func Handover(from string, files, shares, requests, forms, vendors int64, filesURL string) (string, string) {
+	return subject("您接手了另一個帳號的資料", "You took over another account"),
+		fmt.Sprintf("管理員已將 %s 的資料移交給您：檔案 %d 個、分享 %d 個、上傳請求 %d 個、表單 %d 個、廠商 %d 個。\n尚未到期的分享與上傳請求會繼續運作，通知改寄給您。請檢查並撤銷不再需要的項目：\n%s", from, files, shares, requests, forms, vendors, filesURL) +
+			sep +
+			fmt.Sprintf("An administrator gave you what belonged to %s: %d files, %d shares, %d upload requests, %d forms, %d vendors.\nShares and requests that have not expired keep working, and their notices now go to you. Please review them and revoke what is no longer needed:\n%s", from, files, shares, requests, forms, vendors, filesURL)
+}
+
 func NotifyDownload(recipient, fileName, shareURL string) (string, string) {
 	return subject("收件人已下載檔案", "A recipient downloaded a file"),
 		fmt.Sprintf("%s 已下載檔案「%s」：\n%s", recipient, fileName, shareURL) +

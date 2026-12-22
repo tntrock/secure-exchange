@@ -260,9 +260,24 @@ After logging in, click "Users" at the top (visible to administrators only). The
 | Disable / Enable | Disabling immediately ends all of that account's active sessions, and the shares and upload requests the account created stop working at once (see [Site-wide share browsing](#site-wide-share-browsing)). Enabling restores the account. |
 | Change role | Switch between staff and administrator; local accounts only. |
 | Reset TOTP | See "Staff member loses their two-factor device" below and [A vendor loses their authenticator device](#a-vendor-loses-their-authenticator-device). |
+| Hand over | Only for disabled staff and administrators; see [When someone leaves: handing over](#when-someone-leaves-handing-over). |
 | Reinvite | Only for staff in the "Invited" status: sends a new link and invalidates the old one. |
 
 The initial administrator is still created by the `SX_INIT_ADMIN_*` environment variables on first start. For LDAP domain login see [Domain accounts (LDAP/AD)](#domain-accounts-ldapad); for OIDC single sign-on see [Single sign-on accounts (OIDC / Entra ID)](#single-sign-on-accounts-oidc--entra-id). Accounts from external login sources (LDAP, OIDC) can still be disabled and enabled here; however their role and two-factor authentication are determined by the external source, so you cannot change the role or reset TOTP here.
+
+### When someone leaves: handing over
+
+1. On the "Users" page, **disable** the person who left. The shares, upload requests and forms they created stop working at once.
+2. Click "Hand over…" on their row, check the numbers, choose the new owner (an active staff member or administrator) and click "Hand over".
+
+What moves: files that are not deleted, shares, upload requests, forms (with their responses) and the vendor accounts they created. Afterwards:
+
+- Links and recipients stay the same. **Shares, upload requests and forms that are neither expired nor revoked start working again**, and their notices go to the new owner. Revoke or close what should stay off under "All shares" and "All forms" before handing over.
+- The new owner can open and download the files, and is told by mail.
+- If this takes the new owner over their storage quota, the handover still goes through, but they cannot upload until they are below it again.
+- It is written to the audit log as `user.handover`, with the new owner and the numbers. It cannot be undone in one step, because the two people's data is then mixed.
+
+> Administrators can normally only view other people's files with a watermark; a handover gives the new owner the originals. Follow your organization's rules, and have a second administrator review the audit log if needed.
 
 ### Staff member loses their two-factor device
 
@@ -756,7 +771,7 @@ Common event types:
 | Shares | `share.create`, `share.update` (the changed settings and file IDs), `share.revoke`, `share.recipient.add`, `share.recipient.revoke`, `share.otp.request`, `share.otp.verify` |
 | Upload requests | `request.create`, `request.revoke`, `request.otp.request`, `request.otp.verify` |
 | Forms | `form.create`, `form.update`, `form.copy`, `form.close`, `form.delete`, `form.otp.request`, `form.otp.verify`, `form.open` (a public form opened), `form.submit` (with the failing field name on a validation error, never the answers), `form.admin_view` (an administrator opened someone else's form), `form.response.view` (`detail.admin` is `true` for an administrator's view), `form.response.delete`, `form.file.save`, `form.export`, `form.retention_delete` |
-| Users | `user.create`, `user.activate`, `user.disable`, `user.enable`, `user.role`, `user.totp_reset`, `user.reinvite`, `user.password` (own password changed; `fail` when the current one was wrong) |
+| Users | `user.create`, `user.activate`, `user.disable`, `user.enable`, `user.role`, `user.totp_reset`, `user.reinvite`, `user.handover`, `user.password` (own password changed; `fail` when the current one was wrong) |
 | Alerts | `alert.raise` (the system found something), `alert.ack` (an administrator dealt with it) |
 | API tokens | `token.create`, `token.delete`; any other action made with a token carries its ID in `detail.api_token` |
 | Vendors | `vendor.create`, `vendor.approve`, `vendor.reject`, `vendor.disable`, `vendor.enable`, `vendor.expiry`, `vendor.reinvite`, `vendor.activate` |

@@ -31,6 +31,8 @@ import FormDetail from "./pages/forms/FormDetail";
 import Fill from "./pages/form/Fill";
 import Alerts from "./pages/admin/Alerts";
 import AllForms from "./pages/admin/AllForms";
+import Spaces from "./pages/spaces/Spaces";
+import Space from "./pages/spaces/Space";
 import Access from "./pages/recipient/Access";
 import "./style.css";
 
@@ -70,6 +72,8 @@ createRoot(document.getElementById("root")!).render(
         <Route path="/vendor/shares" element={<Private roles={VENDOR}><VendorShares /></Private>} />
         <Route path="/vendor/shares/:id" element={<Private roles={VENDOR}><VendorShare /></Private>} />
         <Route path="/vendor/upload" element={<Private roles={VENDOR}><VendorUpload /></Private>} />
+        <Route path="/workspaces" element={<Private roles={[...STAFF, ...VENDOR]}><Spaces /></Private>} />
+        <Route path="/workspaces/:id" element={<Private roles={[...STAFF, ...VENDOR]}>{(role) => <Space staff={role !== "vendor"} />}</Private>} />
         <Route path="/invite/:token" element={<Invite kind="vendor" />} />
         <Route path="/activate/:token" element={<Invite kind="staff" />} />
         <Route path="/s/:token" element={<Access />} />

@@ -83,7 +83,7 @@ func TestTraceByCode(t *testing.T) {
 	if err := e.pool.QueryRow(context.Background(), `SELECT id, share_id FROM share_recipients LIMIT 1`).Scan(&rid, &shareID); err != nil {
 		t.Fatal(err)
 	}
-	code, err := mark.Start(context.Background(), e.pool, mark.Download{FileID: f, ShareID: shareID, RecipientID: rid, Method: mark.PDFMeta, IP: "9.9.9.9"})
+	code, err := mark.Start(context.Background(), e.pool, mark.Download{FileID: f, Who: mark.Who{Share: &shareID, Recipient: &rid}, Method: mark.PDFMeta, IP: "9.9.9.9"})
 	if err != nil {
 		t.Fatal(err)
 	}

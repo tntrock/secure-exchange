@@ -22,8 +22,9 @@ type Replaced struct {
 // Replace makes file next the current version of file cur: it takes cur's place in every share that is not
 // revoked, so their links serve it from the next request on. cur stays as an earlier version. next is either a
 // file with no other versions, or an earlier version of cur, which brings that one back. A share that is view-only
-// takes a file whose preview is still being made; it shows as soon as it is ready.
-func (s *Service) Replace(ctx context.Context, owner, cur, next uuid.UUID) (*Replaced, error) {
+// takes a file whose preview is still being made; it shows as soon as it is ready. Files in a shared space have
+// space set; those are never on a share.
+func (s *Service) Replace(ctx context.Context, owner uuid.UUID, space *uuid.UUID, cur, next uuid.UUID) (*Replaced, error) {
 	if cur == next {
 		return nil, invalid("file", "invalid")
 	}
@@ -59,7 +60,7 @@ func (s *Service) Replace(ctx context.Context, owner, cur, next uuid.UUID) (*Rep
 		Preview    string
 	}
 	rows, err = tx.Query(ctx, `SELECT f.id, f.series_id, f.version, f.superseded_at, f.scan_status, COALESCE((SELECT status FROM file_previews WHERE file_id = f.id), 'pending')
-		FROM files f WHERE f.id IN ($1, $2) AND f.owner_id = $3 AND f.deleted_at IS NULL AND (f.form_field IS NULL OR f.form_saved) ORDER BY f.id FOR UPDATE`, cur, next, owner)
+		FROM files f WHERE f.id IN ($1, $2) AND f.owner_id = $3 AND f.workspace_id IS NOT DISTINCT FROM $4 AND f.deleted_at IS NULL AND (f.form_field IS NULL OR f.form_saved) ORDER BY f.id FOR UPDATE`, cur, next, owner, space)
 	if err != nil {
 		return nil, err
 	}

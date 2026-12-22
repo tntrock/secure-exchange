@@ -68,6 +68,7 @@ type file struct {
 	notifyUpload    bool
 	requestID       *uuid.UUID // nil for a vendor upload or a form attachment
 	formID          *uuid.UUID // set for a form attachment
+	spaceID         *uuid.UUID // set for a file in a shared space
 }
 
 // RunOnce claims and scans one file; false means the queue is empty.
@@ -89,12 +90,12 @@ func (w *Worker) RunOnce(ctx context.Context) (bool, error) {
 		return false, err
 	}
 	if err := w.Pool.QueryRow(ctx, `SELECT f.name, f.size, f.wrapped_dek, f.key_id, f.storage_key, f.deleted_at IS NOT NULL,
-			o.email, f.request_id, COALESCE(u.email, v.email, fq.email, CASE WHEN fr.id IS NOT NULL THEN 'form respondent' END, ''), o.notify_upload,
-			fr.form_id
+			o.email, f.request_id, COALESCE(u.email, v.email, wu.email, fq.email, CASE WHEN fr.id IS NOT NULL THEN 'form respondent' END, ''), o.notify_upload,
+			fr.form_id, f.workspace_id
 		FROM files f JOIN users o ON o.id = f.owner_id LEFT JOIN request_uploaders u ON u.id = f.uploader_id
-		  LEFT JOIN users v ON v.id = f.vendor_id
+		  LEFT JOIN users v ON v.id = f.vendor_id LEFT JOIN users wu ON wu.id = f.uploaded_by
 		  LEFT JOIN form_responses fr ON fr.id = f.form_response_id LEFT JOIN form_respondents fq ON fq.id = fr.respondent_id
-		WHERE f.id = $1`, f.id).Scan(&f.name, &f.size, &f.wrapped, &f.keyID, &f.key, &f.deleted, &f.owner, &f.requestID, &f.uploader, &f.notifyUpload, &f.formID); err != nil {
+		WHERE f.id = $1`, f.id).Scan(&f.name, &f.size, &f.wrapped, &f.keyID, &f.key, &f.deleted, &f.owner, &f.requestID, &f.uploader, &f.notifyUpload, &f.formID, &f.spaceID); err != nil {
 		return true, w.retry(ctx, f, err)
 	}
 	if f.deleted {
@@ -177,10 +178,14 @@ func (w *Worker) finish(ctx context.Context, f *file, status, result string) err
 	} else if f.formID != nil {
 		url = w.BaseURL + "/forms/" + f.formID.String()
 	}
+	if f.spaceID != nil {
+		url = w.BaseURL + "/workspaces/" + f.spaceID.String()
+	}
 	switch status {
 	case "clean", "skipped":
-		// owner opted out, or a form attachment (the response notice covers it); virus and error notices are always sent
-		if !f.notifyUpload || f.formID != nil {
+		// owner opted out, a form attachment (the response notice covers it) or a shared space (its members look
+		// for themselves); virus and error notices are always sent
+		if !f.notifyUpload || f.formID != nil || f.spaceID != nil {
 			to = nil
 		}
 		subject, body = mail.NotifyIntakeUpload(f.uploader, f.name, url, status == "skipped")

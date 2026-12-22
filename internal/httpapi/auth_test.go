@@ -36,6 +36,7 @@ import (
 	"github.com/tntrock/secure-exchange/internal/share"
 	"github.com/tntrock/secure-exchange/internal/sxcrypto"
 	"github.com/tntrock/secure-exchange/internal/vendor"
+	"github.com/tntrock/secure-exchange/internal/workspace"
 )
 
 const pw = "password-12345"
@@ -67,12 +68,13 @@ func newEnv(t *testing.T, mods ...func(*Deps)) *env {
 	e := &env{users: auth.NewUsers(pool, kr), audit: audit.New(pool, kr), pool: pool, keys: kr, store: store}
 	rs := seedRules(t, pool)
 	d := Deps{Users: e.users, Sessions: auth.NewSessions(pool), Audit: e.audit, SessionTTL: time.Hour, Pool: pool, Keys: kr, Store: store, Rules: rs, Shares: share.NewService(pool, mail.NewOutbox(pool, kr, &mail.Recorder{}), kr, "https://x.example", rs),
-		Requests: intake.NewService(pool, mail.NewOutbox(pool, kr, &mail.Recorder{}), kr, "https://x.example", rs),
-		Vendors:  vendor.NewService(pool, e.users, auth.NewSessions(pool), mail.NewOutbox(pool, kr, &mail.Recorder{}), "https://x.example", "approval", rs),
-		Accounts: account.New(pool, e.users, auth.NewSessions(pool), mail.NewOutbox(pool, kr, &mail.Recorder{}), rs, "https://x.example"),
-		Alerts:   alert.New(pool, mail.NewOutbox(pool, kr, &mail.Recorder{}), rs, e.audit, "https://x.example"),
-		Reports:  report.New(pool, mail.NewOutbox(pool, kr, &mail.Recorder{}), rs, "https://x.example"),
-		Tokens:   apitoken.New(pool, mail.NewOutbox(pool, kr, &mail.Recorder{}), rs, "https://x.example"),
+		Requests:   intake.NewService(pool, mail.NewOutbox(pool, kr, &mail.Recorder{}), kr, "https://x.example", rs),
+		Vendors:    vendor.NewService(pool, e.users, auth.NewSessions(pool), mail.NewOutbox(pool, kr, &mail.Recorder{}), "https://x.example", "approval", rs),
+		Accounts:   account.New(pool, e.users, auth.NewSessions(pool), mail.NewOutbox(pool, kr, &mail.Recorder{}), rs, "https://x.example"),
+		Workspaces: workspace.New(pool, mail.NewOutbox(pool, kr, &mail.Recorder{}), rs, "https://x.example"),
+		Alerts:     alert.New(pool, mail.NewOutbox(pool, kr, &mail.Recorder{}), rs, e.audit, "https://x.example"),
+		Reports:    report.New(pool, mail.NewOutbox(pool, kr, &mail.Recorder{}), rs, "https://x.example"),
+		Tokens:     apitoken.New(pool, mail.NewOutbox(pool, kr, &mail.Recorder{}), rs, "https://x.example"),
 		Uploads: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			io.WriteString(w, auth.UserFrom(r.Context()).ID.String())
 		}), Mark: config.MarkConfig{MaxBytes: 256 << 20, MaxPixels: 50_000_000, Policy: "warn"}}

@@ -466,6 +466,30 @@ func TestScanVendorUploadNotifies(t *testing.T) {
 	}
 }
 
+// Members look into a shared space for themselves: only a virus is worth a mail, and it names the uploader.
+func TestScanSpaceFile(t *testing.T) {
+	for reply, mails := range map[string]int{"stream: OK": 0, "stream: X FOUND": 1} {
+		f := newFakeClamd(t, reply)
+		e := newEnv(t, f.addr)
+		v, space := uuid.New(), uuid.New()
+		e.user(t, v, "vic@vendor.example", "vendor", false)
+		id := e.file(t, []byte("hello"))
+		if _, err := e.pool.Exec(ctx, `WITH w AS (INSERT INTO workspaces (id, name, owner_id, allow_download, watermark, expires_at)
+				SELECT $2, 'w', owner_id, true, false, now() + interval '1 day' FROM files WHERE id = $1)
+			SELECT 1`, id, space); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := e.pool.Exec(ctx, `UPDATE files SET request_id = NULL, uploader_id = NULL, workspace_id = $2, uploaded_by = $3 WHERE id = $1`, id, space, v); err != nil {
+			t.Fatal(err)
+		}
+		e.run(t)
+		to, bodies := e.mails(t)
+		if len(to) != mails || mails == 1 && (to[0] != "owner@example.com" || !strings.Contains(bodies[0], "vic@vendor.example") || !strings.Contains(bodies[0], "/workspaces/"+space.String())) {
+			t.Fatalf("%s: %v %q", reply, to, bodies)
+		}
+	}
+}
+
 func TestScanCleanRespectsOptOut(t *testing.T) {
 	f := newFakeClamd(t, "stream: OK")
 	e := newEnv(t, f.addr)

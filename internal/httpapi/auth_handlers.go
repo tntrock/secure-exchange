@@ -155,6 +155,14 @@ func (s *server) me(w http.ResponseWriter, r *http.Request) {
 		}
 		out["org"] = org
 	}
+	if s.Workspaces != nil { // whether the menu offers shared spaces at all
+		show, err := s.Workspaces.Relevant(r.Context(), u)
+		if err != nil {
+			workspaceErr(w, err)
+			return
+		}
+		out["workspaces"] = show
+	}
 	writeJSON(w, http.StatusOK, out)
 }
 

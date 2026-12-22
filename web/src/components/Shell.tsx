@@ -4,7 +4,7 @@ import LangSwitch from "./LangSwitch";
 import { useEffect, useState } from "react";
 import { api } from "../api";
 
-export default function Shell({ role, version, children }: { role: string; version?: string; children: React.ReactNode }) {
+export default function Shell({ role, version, spaces, children }: { role: string; version?: string; spaces?: boolean; children: React.ReactNode }) {
   const { t } = useTranslation();
   const nav = useNavigate();
   const [fwdAlert, setFwdAlert] = useState(false);
@@ -22,12 +22,14 @@ export default function Shell({ role, version, children }: { role: string; versi
           <>
             <Link to="/vendor/shares">{t("nav.sharedWithMe")}</Link>
             <Link to="/vendor/upload">{t("nav.vendorUpload")}</Link>
+            {spaces && <Link to="/workspaces">{t("nav.spaces")}</Link>}
             <Link to="/settings/password">{t("password.title")}</Link>
           </>
         ) : (
           <>
             <Link to="/files">{t("nav.files")}</Link>
             <Link to="/shares">{t("nav.shares")}</Link>
+            {spaces && <Link to="/workspaces">{t("nav.spaces")}</Link>}
             <Link to="/requests">{t("nav.requests")}</Link>
             <Link to="/forms">{t("nav.forms")}</Link>
             <Link to="/vendors">{t("nav.vendors")}</Link>

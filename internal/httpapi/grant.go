@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/tntrock/secure-exchange/internal/audit"
+	"github.com/tntrock/secure-exchange/internal/preview"
 	"github.com/tntrock/secure-exchange/internal/share"
 )
 
@@ -23,17 +24,17 @@ type grant struct {
 	actorType, actorID       string
 	allowDownload, watermark bool
 
-	shareID, recipientID uuid.UUID // for the traces
-	sessionHash          []byte
+	who         preview.Who // for the traces
+	sessionHash []byte
 
-	downloaded func(ctx context.Context, file uuid.UUID) error // after a file was sent
+	downloaded func(ctx context.Context, file uuid.UUID) error // after a file was sent; may be nil
 }
 
 func (s *server) shareGrant(a *share.Access) *grant {
 	g := &grant{files: `SELECT file_id FROM share_files WHERE share_id = $1`, source: a.Share.ID, detail: "share_id",
 		email: a.Recipient.Email, actorType: "recipient", actorID: a.Recipient.ID.String(),
 		allowDownload: a.Share.AllowDownload, watermark: a.Share.Watermark,
-		shareID: a.Share.ID, recipientID: a.Recipient.ID, sessionHash: a.SessionHash,
+		who: preview.Who{Share: &a.Share.ID, Recipient: &a.Recipient.ID}, sessionHash: a.SessionHash,
 		downloaded: func(ctx context.Context, file uuid.UUID) error { return s.Shares.RecordDownload(ctx, a, file) }}
 	if a.Recipient.VendorID != nil {
 		g.actorType, g.actorID = "vendor", a.Recipient.VendorID.String()

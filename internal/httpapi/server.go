@@ -27,6 +27,7 @@ import (
 	"github.com/tntrock/secure-exchange/internal/sxcrypto"
 	"github.com/tntrock/secure-exchange/internal/vendor"
 	"github.com/tntrock/secure-exchange/internal/webui"
+	"github.com/tntrock/secure-exchange/internal/workspace"
 )
 
 type Deps struct {
@@ -47,6 +48,7 @@ type Deps struct {
 	Forms          *forms.Service
 	Vendors        *vendor.Service
 	Accounts       *account.Service
+	Workspaces     *workspace.Service
 	Rules          *rules.Service
 	FontFile       string // TTF for burned-in video watermarks (SX_FONT_FILE)
 	Mark           config.MarkConfig
@@ -219,6 +221,20 @@ func (s *server) routes() *http.ServeMux {
 	mux.Handle("GET /api/vendor/shares/{id}/files/{fid}/content", s.requireVendorShare(s.recipientDownload))
 	mux.Handle("GET /api/vendor/recipients", s.requireVendor(s.listVendorRecipients))
 	mux.Handle("GET /api/vendor/uploads", s.requireVendor(s.listVendorUploads))
+	// shared spaces: staff and vendors use the same routes, requireMember decides what each may do
+	mux.Handle("GET /api/workspaces", s.requireSpaceUser(s.listWorkspaces))
+	mux.Handle("POST /api/workspaces", s.requireUser(s.createWorkspace))
+	mux.Handle("GET /api/workspaces/{ws}", s.requireMember(s.getWorkspace))
+	mux.Handle("PUT /api/workspaces/{ws}", s.requireMember(s.updateWorkspace))
+	mux.Handle("POST /api/workspaces/{ws}/end", s.requireMember(s.endWorkspace))
+	mux.Handle("POST /api/workspaces/{ws}/members", s.requireMember(s.setMember))
+	mux.Handle("DELETE /api/workspaces/{ws}/members/{user}", s.requireMember(s.removeMember))
+	mux.Handle("GET /api/workspaces/{ws}/files", s.requireMember(s.listSpaceFiles))
+	mux.Handle("DELETE /api/workspaces/{ws}/files/{fid}", s.requireMember(s.deleteSpaceFile))
+	mux.Handle("GET /api/workspaces/{ws}/files/{fid}/content", s.requireMember(s.downloadSpaceFile))
+	mux.Handle("GET /api/workspaces/{ws}/files/{fid}/versions", s.requireMember(s.listSpaceVersions))
+	mux.Handle("POST /api/workspaces/{ws}/files/{fid}/replace", s.requireMember(s.replaceSpaceFile))
+	mux.Handle("PUT /api/workspaces/{ws}/files/{fid}/tags", s.requireMember(s.tagSpaceFile))
 	mux.Handle("GET /api/invite/{token}", recipIP(s.inviteInfo))
 	mux.Handle("POST /api/invite/{token}", recipIP(s.activateVendor))
 	mux.Handle("POST /api/admin/report", s.requireAdmin(s.sendReport))
@@ -252,6 +268,7 @@ func (s *server) routes() *http.ServeMux {
 		}
 		mux.Handle("/api/r/{token}/uploads/", postLimited(s.requireUploader(s.Uploads.ServeHTTP)))
 		mux.Handle("/api/f/{token}/uploads/", postLimited(s.requireRespondent(s.Uploads.ServeHTTP)))
+		mux.Handle("/api/workspaces/{ws}/uploads/", postLimited(s.requireMember(s.uploadToSpace)))
 		mux.Handle("/api/vendor/uploads/", postLimited(s.requireVendor(s.Uploads.ServeHTTP)))
 	}
 	return mux

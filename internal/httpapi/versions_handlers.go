@@ -73,7 +73,7 @@ func (s *server) replaceFile(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	done, err := s.Shares.Replace(r.Context(), u.ID, id, in.With)
+	done, err := s.Shares.Replace(r.Context(), u.ID, nil, id, in.With)
 	if errors.Is(err, share.ErrNotCurrent) {
 		writeJSON(w, http.StatusConflict, errBody("not_current"))
 		return
@@ -94,7 +94,7 @@ func (s *server) replaceFile(w http.ResponseWriter, r *http.Request) {
 // through it. It returns what to remove from storage.
 func (s *server) deleteIDs(r *http.Request, owner, id uuid.UUID) (keys map[uuid.UUID]string, err error) {
 	rows, err := s.Pool.Query(r.Context(), `WITH t AS (SELECT series_id, superseded_at IS NULL AS current FROM files WHERE id = $1)
-		UPDATE files f SET deleted_at = now() FROM t WHERE f.owner_id = $2 AND f.deleted_at IS NULL AND (f.id = $1 OR t.current AND f.series_id = t.series_id)
+		UPDATE files f SET deleted_at = now() FROM t WHERE f.owner_id = $2 AND f.workspace_id IS NULL AND f.deleted_at IS NULL AND (f.id = $1 OR t.current AND f.series_id = t.series_id)
 		RETURNING f.id, f.storage_key`, id, owner)
 	if err != nil {
 		return nil, err

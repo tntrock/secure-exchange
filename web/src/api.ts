@@ -1,4 +1,14 @@
-export interface Me { id: string; email: string; display_name: string; role: string; totp_enabled: boolean; auth_source?: string; version?: string }
+export type SpaceRole = "manager" | "member" | "viewer";
+export interface SpaceReq { name: string; description: string; allow_download: boolean; watermark: boolean; expires_at: string }
+export interface SpaceInfo extends SpaceReq { id: string; created_at: string; role: SpaceRole; ended: boolean; files: number }
+export interface SpaceList { workspaces: SpaceInfo[]; can_create: boolean; max_days?: number }
+export interface SpacePerson { id: string; name: string; email?: string; vendor: boolean; role: SpaceRole; owner: boolean; active: boolean }
+export interface SpaceDetail { workspace: SpaceInfo; members: SpacePerson[]; me: string; can_write: boolean; can_manage: boolean; can_download: boolean; marked: boolean }
+export interface SpaceFile {
+  id: string; name: string; size: number; created_at: string; tags: string[]; version: number; versions: number;
+  scan_status: ScanStatus; preview_kind: string; preview_status: FileInfo["preview_status"]; uploader: string; mine: boolean; current: boolean;
+}
+export interface Me { id: string; email: string; display_name: string; role: string; totp_enabled: boolean; auth_source?: string; version?: string; workspaces?: boolean }
 export type MarkMethod = "pdf_pages" | "pdf_meta" | "image_visible" | "image_invisible" | "ooxml_meta" | "odf_meta" | "none";
 export type ScanStatus = "none" | "pending" | "clean" | "infected" | "skipped" | "error";
 export interface FileInfo { id: string; name: string; content_type: string; size: number; sha256: string; created_at: string; preview_status: "pending" | "ready" | "failed" | "unsupported" | "too_large"; preview_kind: string; scan_status: ScanStatus; scan_result: string | null; request_id: string | null; vendor_email: string | null; mark: { watermark: MarkMethod; plain: MarkMethod; degraded: boolean }; version?: number; versions?: number }
@@ -67,6 +77,8 @@ export interface Rules {
   api_token_max_days: number;
   alert_files_per_hour: number; alert_failed_logins: number; alert_new_network: boolean;
   monthly_report: boolean;
+  workspaces: "off" | "admins" | "staff";
+  workspace_max_days: number;
 }
 
 export interface TraceHit {
@@ -85,7 +97,7 @@ export interface IncidentReport {
 export interface TraceResult { hits: TraceHit[]; analyzed: boolean; sha256?: string }
 
 export type UserRole = "staff" | "admin" | "vendor";
-export interface Holdings { files: number; bytes: number; shares: number; requests: number; forms: number; vendors: number }
+export interface Holdings { files: number; bytes: number; shares: number; requests: number; forms: number; vendors: number; workspaces: number }
 export interface UserInfo {
   id: string; email: string; display_name: string; role: UserRole; auth_source: string; status: string;
   totp_enabled: boolean; last_login_at: string | null; created_at: string;
@@ -174,9 +186,19 @@ export const api = {
   totpSetup: () => call<{ otpauth_url: string }>("POST", "/api/me/totp/setup"),
   totpEnable: (code: string) => call<void>("POST", "/api/me/totp/enable", { code }),
   files: () => call<FileInfo[]>("GET", "/api/files"),
-  fileVersions: (id: string) => call<FileVersion[]>("GET", `/api/files/${id}/versions`),
-  replaceFile: (id: string, next: string) => call<{ version: number; shares: number }>("POST", `/api/files/${id}/replace`, { with: next }),
-  deleteFile: (id: string) => call<void>("DELETE", `/api/files/${id}`),
+  // base is /api for a person's own files, /api/workspaces/{id} in a shared space
+  fileVersions: (id: string, base = "/api") => call<FileVersion[]>("GET", `${base}/files/${id}/versions`),
+  replaceFile: (id: string, next: string, base = "/api") => call<{ version: number; shares: number }>("POST", `${base}/files/${id}/replace`, { with: next }),
+  deleteFile: (id: string, base = "/api") => call<void>("DELETE", `${base}/files/${id}`),
+  spaces: () => call<SpaceList>("GET", "/api/workspaces"),
+  createSpace: (r: SpaceReq) => call<{ id: string }>("POST", "/api/workspaces", r),
+  space: (id: string) => call<SpaceDetail>("GET", `/api/workspaces/${encodeURIComponent(id)}`),
+  updateSpace: (id: string, r: SpaceReq) => call<void>("PUT", `/api/workspaces/${id}`, { name: r.name, description: r.description, allow_download: r.allow_download, watermark: r.watermark, expires_at: r.expires_at }),
+  endSpace: (id: string) => call<void>("POST", `/api/workspaces/${id}/end`),
+  spaceFiles: (id: string) => call<SpaceFile[]>("GET", `/api/workspaces/${encodeURIComponent(id)}/files`),
+  setSpaceMember: (id: string, email: string, role: SpaceRole) => call<void>("POST", `/api/workspaces/${id}/members`, { email, role }),
+  removeSpaceMember: (id: string, user: string) => call<void>("DELETE", `/api/workspaces/${id}/members/${user}`),
+  setSpaceTags: (id: string, file: string, tags: string[]) => call<{ tags: string[] }>("PUT", `/api/workspaces/${id}/files/${file}/tags`, { tags }),
   createShare: (r: ShareReq) => call<{ id: string }>("POST", "/api/shares", r),
   shares: () => call<ShareSummary[]>("GET", "/api/shares"),
   share: (id: string) => call<ShareDetailInfo>("GET", `/api/shares/${id}`),

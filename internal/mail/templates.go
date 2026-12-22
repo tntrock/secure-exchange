@@ -95,11 +95,20 @@ func PasswordChanged(baseURL string) (string, string) {
 }
 
 // Handover tells a staff member that a colleague's files, shares, requests, forms and vendors are now theirs.
-func Handover(from string, files, shares, requests, forms, vendors int64, filesURL string) (string, string) {
+func Handover(from string, files, shares, requests, forms, vendors, spaces int64, filesURL string) (string, string) {
 	return subject("您接手了另一個帳號的資料", "You took over another account"),
-		fmt.Sprintf("管理員已將 %s 的資料移交給您：檔案 %d 個、分享 %d 個、上傳請求 %d 個、表單 %d 個、廠商 %d 個。\n尚未到期的分享與上傳請求會繼續運作，通知改寄給您。請檢查並撤銷不再需要的項目：\n%s", from, files, shares, requests, forms, vendors, filesURL) +
+		fmt.Sprintf("管理員已將 %s 的資料移交給您：檔案 %d 個、分享 %d 個、上傳請求 %d 個、表單 %d 個、廠商 %d 個、專案空間 %d 個。\n尚未到期的分享與上傳請求會繼續運作，通知改寄給您。請檢查並撤銷不再需要的項目：\n%s", from, files, shares, requests, forms, vendors, spaces, filesURL) +
 			sep +
-			fmt.Sprintf("An administrator gave you what belonged to %s: %d files, %d shares, %d upload requests, %d forms, %d vendors.\nShares and requests that have not expired keep working, and their notices now go to you. Please review them and revoke what is no longer needed:\n%s", from, files, shares, requests, forms, vendors, filesURL)
+			fmt.Sprintf("An administrator gave you what belonged to %s: %d files, %d shares, %d upload requests, %d forms, %d vendors, %d shared spaces.\nShares and requests that have not expired keep working, and their notices now go to you. Please review them and revoke what is no longer needed:\n%s", from, files, shares, requests, forms, vendors, spaces, filesURL)
+}
+
+// WorkspaceAdded tells somebody they can now work in a shared space.
+func WorkspaceAdded(name, by, url string, expires time.Time) (string, string) {
+	ex := expires.UTC().Format("2006-01-02")
+	return subject("您已加入一個專案空間", "You were added to a shared space"),
+		fmt.Sprintf("%s 已將您加入專案空間「%s」。\n請登入您的帳號開啟：\n%s\n\n此空間將於 %s 結束。", by, name, url, ex) +
+			sep +
+			fmt.Sprintf("%s added you to the shared space \"%s\".\nSign in to your account to open it:\n%s\n\nThe space ends on %s.", by, name, url, ex)
 }
 
 func NotifyDownload(recipient, fileName, shareURL string) (string, string) {

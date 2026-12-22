@@ -27,7 +27,7 @@ func (s *server) listFiles(w http.ResponseWriter, r *http.Request) {
 			f.scan_status, f.scan_result, f.request_id, v.email, f.version,
 			(SELECT count(*) FROM files x WHERE x.series_id = f.series_id AND x.deleted_at IS NULL)
 		FROM files f LEFT JOIN file_previews p ON p.file_id = f.id LEFT JOIN users v ON v.id = f.vendor_id
-		WHERE f.owner_id = $1 AND f.deleted_at IS NULL AND f.superseded_at IS NULL AND (f.form_field IS NULL OR f.form_saved) -- form attachments live on the form until saved
+		WHERE f.owner_id = $1 AND f.deleted_at IS NULL AND f.superseded_at IS NULL AND f.workspace_id IS NULL AND (f.form_field IS NULL OR f.form_saved) -- form attachments live on the form until saved
 		ORDER BY f.created_at DESC`, u.ID)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, errBody("internal"))
@@ -99,7 +99,7 @@ func (s *server) liveFile(w http.ResponseWriter, r *http.Request, owner *uuid.UU
 	}
 	f := fileRow{id: id}
 	err = s.Pool.QueryRow(r.Context(), `SELECT name, size, sha256, wrapped_dek, key_id, storage_key, scan_status FROM files
-		WHERE id = $1 AND ($2::uuid IS NULL OR owner_id = $2) AND deleted_at IS NULL`, id, owner).
+		WHERE id = $1 AND ($2::uuid IS NULL OR owner_id = $2 AND workspace_id IS NULL) AND deleted_at IS NULL`, id, owner).
 		Scan(&f.name, &f.size, &f.sum, &f.wrappedDEK, &f.keyID, &f.key, &f.scan)
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeJSON(w, http.StatusNotFound, errBody("not_found"))
@@ -127,6 +127,19 @@ func (s *server) downloadFile(w http.ResponseWriter, r *http.Request) {
 	s.serveFile(w, r, f, rs, audit.Event{ActorID: auth.UserFrom(r.Context()).ID.String()})
 }
 
+// removeBlobs drops the content of files that are already marked deleted, so it goes on when the client hangs up.
+func (s *server) removeBlobs(ctx context.Context, keys map[uuid.UUID]string) {
+	ctx = context.WithoutCancel(ctx)
+	for id, key := range keys {
+		if err := s.Store.Delete(ctx, key); err != nil {
+			slog.Error("blob delete", "file", id, "err", err)
+		}
+		if err := preview.DeleteItems(ctx, s.Pool, s.Store, id); err != nil {
+			slog.Error("preview items delete", "file", id, "err", err)
+		}
+	}
+}
+
 func (s *server) deleteFile(w http.ResponseWriter, r *http.Request) {
 	f, ok := s.ownFile(w, r)
 	if !ok {
@@ -143,14 +156,8 @@ func (s *server) deleteFile(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusNotFound, errBody("not_found"))
 		return
 	}
-	ctx := context.WithoutCancel(r.Context()) // the rows are already marked deleted
-	for id, key := range keys {
-		if err := s.Store.Delete(ctx, key); err != nil {
-			slog.Error("blob delete", "file", id, "err", err)
-		}
-		if err := preview.DeleteItems(ctx, s.Pool, s.Store, id); err != nil {
-			slog.Error("preview items delete", "file", id, "err", err)
-		}
+	s.removeBlobs(r.Context(), keys)
+	for id := range keys {
 		s.record(r, audit.Event{ActorID: u.ID.String(), Action: audit.ActDelete, TargetType: "file", TargetID: id.String(), Result: "ok"})
 	}
 	w.WriteHeader(http.StatusNoContent)

@@ -40,6 +40,7 @@ import (
 	"github.com/tntrock/secure-exchange/internal/upload"
 	"github.com/tntrock/secure-exchange/internal/vendor"
 	"github.com/tntrock/secure-exchange/internal/webhook"
+	"github.com/tntrock/secure-exchange/internal/workspace"
 )
 
 // version is set at build time: -ldflags "-X main.version=1.0.0".
@@ -174,6 +175,7 @@ func serve(ctx context.Context) error {
 		Forms:          formsSvc,
 		Vendors:        vendor.NewService(pool, users, sessions, outbox, cfg.BaseURL, cfg.VendorCreation, siteRules),
 		Accounts:       account.New(pool, users, sessions, outbox, siteRules, cfg.BaseURL),
+		Workspaces:     workspace.New(pool, outbox, siteRules, strings.TrimRight(cfg.BaseURL, "/")),
 		Rules:          siteRules,
 		SyslogEnabled:  cfg.Syslog.Addr != "",
 		TrustedProxies: cfg.TrustedProxies, SessionTTL: cfg.SessionTTL, CodeDelay: 300 * time.Millisecond,

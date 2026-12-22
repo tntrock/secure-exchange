@@ -136,7 +136,7 @@ test("a vendor row with TOTP enabled offers Reset TOTP", async () => {
 test("a disabled account's data is handed over to a chosen active colleague", async () => {
   const rows = [u({ status: "disabled", totp_enabled: false }), u({ id: "u2", email: "bob@x.com", display_name: "Bob" }), u({ id: "u3", email: "inv@x.com", status: "invited" }), u({ id: "u4", email: "v@x.com", role: "vendor" })];
   const f = vi.fn(async (url: string, init?: RequestInit) =>
-    url.endsWith("/holdings") ? json(200, { files: 3, bytes: 2048, shares: 2, requests: 1, forms: 0, vendors: 1 }) : init?.method === "POST" ? new Response(null, { status: 204 }) : json(200, rows));
+    url.endsWith("/holdings") ? json(200, { files: 3, bytes: 2048, shares: 2, requests: 1, forms: 0, vendors: 1, workspaces: 0 }) : init?.method === "POST" ? new Response(null, { status: 204 }) : json(200, rows));
   vi.stubGlobal("fetch", f);
   render(<Users />);
   await screen.findByText("a@x.com");

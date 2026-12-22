@@ -16,16 +16,14 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 
 	"github.com/tntrock/secure-exchange/internal/audit"
 	"github.com/tntrock/secure-exchange/internal/auth"
 	"github.com/tntrock/secure-exchange/internal/preview"
-	"github.com/tntrock/secure-exchange/internal/share"
 )
 
 // previewHandler serves one view of fileID; a is nil for the owner (no watermark, no trace).
-type previewHandler func(w http.ResponseWriter, r *http.Request, fileID uuid.UUID, a *share.Access)
+type previewHandler func(w http.ResponseWriter, r *http.Request, fileID uuid.UUID, g *grant)
 
 func (s *server) previewRoutes(mux *http.ServeMux) {
 	own := func(h previewHandler) http.Handler {
@@ -40,10 +38,10 @@ func (s *server) previewRoutes(mux *http.ServeMux) {
 	shared := func(guard func(http.HandlerFunc) http.Handler) func(previewHandler) http.Handler {
 		return func(h previewHandler) http.Handler {
 			inner := guard(func(w http.ResponseWriter, r *http.Request) {
-				a := accessFrom(r.Context())
-				if fid, ok := s.sharedFile(w, r, a); ok {
+				g := s.shareGrant(accessFrom(r.Context()))
+				if f, ok := s.grantedFile(w, r, g); ok {
 					viewHeaders(w)
-					h(w, r, fid, a)
+					h(w, r, f.id, g)
 				}
 			})
 			return noHead(inner)
@@ -86,7 +84,7 @@ func noHead(next http.Handler) http.Handler {
 	})
 }
 
-// adminViewerKey carries the admin whose view is being served (nil a means owner otherwise).
+// adminViewerKey carries the admin whose view is being served (nil g means owner otherwise).
 type adminViewerKey struct{}
 
 func adminViewer(r *http.Request) *auth.User {
@@ -99,33 +97,7 @@ func viewHeaders(w http.ResponseWriter) {
 	w.Header().Set("Content-Disposition", "inline")
 }
 
-// sharedFile resolves {fid} to a live file of the recipient's share; otherwise it writes 404.
-// allow_download does not matter: view-only shares may still be viewed.
-func (s *server) sharedFile(w http.ResponseWriter, r *http.Request, a *share.Access) (uuid.UUID, bool) {
-	fid, err := uuid.Parse(r.PathValue("fid"))
-	if err != nil {
-		writeJSON(w, http.StatusNotFound, errBody("not_found"))
-		return uuid.Nil, false
-	}
-	var scan string
-	err = s.Pool.QueryRow(r.Context(), `SELECT f.scan_status FROM share_files sf JOIN files f ON f.id = sf.file_id
-		WHERE sf.share_id = $1 AND sf.file_id = $2 AND f.deleted_at IS NULL`, a.Share.ID, fid).Scan(&scan)
-	if errors.Is(err, pgx.ErrNoRows) {
-		writeJSON(w, http.StatusNotFound, errBody("not_found"))
-		return uuid.Nil, false
-	}
-	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, errBody("internal"))
-		return uuid.Nil, false
-	}
-	if code, msg := scanRefusal(scan); code != 0 {
-		writeJSON(w, code, errBody(msg))
-		return uuid.Nil, false
-	}
-	return fid, true
-}
-
-func (s *server) previewStatus(w http.ResponseWriter, r *http.Request, fid uuid.UUID, _ *share.Access) {
+func (s *server) previewStatus(w http.ResponseWriter, r *http.Request, fid uuid.UUID, _ *grant) {
 	s.auditAdminView(r, fid, true) // every opening
 	p, err := preview.GetStatus(r.Context(), s.Pool, fid)
 	if errors.Is(err, preview.ErrNoPreview) {
@@ -177,31 +149,27 @@ func index(w http.ResponseWriter, s string) (int, bool) {
 // (session, file) trace on first use, and the file.view audit entry when the trace is new;
 // unwatermarked views are traced too, whichever item comes first (a client may skip item 0), so file.view
 // has one dedupe: watermark=false still creates a trace code, it is just never drawn.
-func (s *server) mark(r *http.Request, a *share.Access, fid uuid.UUID) (preview.Mark, bool, error) {
-	if v := adminViewer(r); v != nil && a == nil {
+func (s *server) mark(r *http.Request, g *grant, fid uuid.UUID) (preview.Mark, bool, error) {
+	if v := adminViewer(r); v != nil && g == nil {
 		return preview.Mark{Email: v.Email, IP: s.ip(r), At: time.Now().UTC(), Code: "ADMIN"}, true, nil
 	}
-	if a == nil {
+	if g == nil {
 		return preview.Mark{}, false, nil
 	}
 	ip := s.ip(r)
-	code, created, err := preview.Trace(r.Context(), s.Pool, fid, a.Share.ID, a.Recipient.ID, a.SessionHash, ip)
+	code, created, err := preview.Trace(r.Context(), s.Pool, fid, g.shareID, g.recipientID, g.sessionHash, ip)
 	if err != nil {
 		return preview.Mark{}, false, err
 	}
 	if created {
-		d := map[string]any{"share_id": a.Share.ID.String()}
-		if a.Share.Watermark {
-			d["trace_code"] = code
-		}
-		ev := audit.Event{ActorType: "recipient", ActorID: a.Recipient.ID.String(), Action: audit.ActFileView,
-			TargetType: "file", TargetID: fid.String(), Result: "ok", Detail: d}
-		if a.Recipient.VendorID != nil {
-			ev.ActorType, ev.ActorID = "vendor", a.Recipient.VendorID.String()
+		ev := g.event()
+		ev.Action, ev.TargetType, ev.TargetID, ev.Result = audit.ActFileView, "file", fid.String(), "ok"
+		if g.watermark {
+			ev.Detail["trace_code"] = code
 		}
 		s.record(r, ev)
 	}
-	return preview.Mark{Email: a.Recipient.Email, IP: ip, At: time.Now().UTC(), Code: code}, a.Share.Watermark, nil
+	return preview.Mark{Email: g.email, IP: ip, At: time.Now().UTC(), Code: code}, g.watermark, nil
 }
 
 // renderSlots bounds the page images decoded in memory at once (a 4096x4096 image is ~64 MB as RGBA, and
@@ -225,7 +193,7 @@ func renderSlot(ctx context.Context, wait time.Duration) (release func(), ok boo
 	return nil, false
 }
 
-func (s *server) previewPage(w http.ResponseWriter, r *http.Request, fid uuid.UUID, a *share.Access) {
+func (s *server) previewPage(w http.ResponseWriter, r *http.Request, fid uuid.UUID, g *grant) {
 	p, ok := s.ready(w, r, fid, preview.KindPages, preview.KindImage)
 	if !ok {
 		return
@@ -265,7 +233,7 @@ func (s *server) previewPage(w http.ResponseWriter, r *http.Request, fid uuid.UU
 		s.viewErr(w, r, fid, err)
 		return
 	}
-	m, draw, err := s.mark(r, a, fid)
+	m, draw, err := s.mark(r, g, fid)
 	if err != nil {
 		s.viewErr(w, r, fid, err)
 		return
@@ -286,7 +254,7 @@ func (s *server) previewPage(w http.ResponseWriter, r *http.Request, fid uuid.UU
 	w.Write(buf.Bytes())
 }
 
-func (s *server) previewPlaylist(w http.ResponseWriter, r *http.Request, fid uuid.UUID, _ *share.Access) {
+func (s *server) previewPlaylist(w http.ResponseWriter, r *http.Request, fid uuid.UUID, _ *grant) {
 	if _, ok := s.ready(w, r, fid, preview.KindVideo); !ok {
 		return
 	}
@@ -311,7 +279,7 @@ func (s *server) previewPlaylist(w http.ResponseWriter, r *http.Request, fid uui
 		int(math.Ceil(float64(maxMs)/1000)), body.String())
 }
 
-func (s *server) previewSegment(w http.ResponseWriter, r *http.Request, fid uuid.UUID, a *share.Access) {
+func (s *server) previewSegment(w http.ResponseWriter, r *http.Request, fid uuid.UUID, g *grant) {
 	if _, ok := s.ready(w, r, fid, preview.KindVideo); !ok {
 		return
 	}
@@ -335,7 +303,7 @@ func (s *server) previewSegment(w http.ResponseWriter, r *http.Request, fid uuid
 		return
 	}
 	defer rs.Close()
-	m, draw, err := s.mark(r, a, fid)
+	m, draw, err := s.mark(r, g, fid)
 	if err != nil {
 		s.viewErr(w, r, fid, err)
 		return

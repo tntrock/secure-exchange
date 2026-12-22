@@ -15,51 +15,35 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-
 	"github.com/tntrock/secure-exchange/internal/audit"
 	"github.com/tntrock/secure-exchange/internal/mark"
 	"github.com/tntrock/secure-exchange/internal/preview"
-	"github.com/tntrock/secure-exchange/internal/share"
 )
 
 func (s *server) recipientDownload(w http.ResponseWriter, r *http.Request) {
-	a := accessFrom(r.Context())
-	fid, ok := pathUUID(w, r, "fid")
+	s.grantedDownload(w, r, s.shareGrant(accessFrom(r.Context())))
+}
+
+// grantedDownload sends file {fid} to whoever g is for, marked and traced as the rules demand.
+func (s *server) grantedDownload(w http.ResponseWriter, r *http.Request, g *grant) {
+	f, ok := s.grantedFile(w, r, g)
 	if !ok {
 		return
 	}
-	f := fileRow{id: fid}
-	err := s.Pool.QueryRow(r.Context(), `SELECT f.name, f.size, f.sha256, f.wrapped_dek, f.key_id, f.storage_key, f.scan_status
-		FROM share_files sf JOIN files f ON f.id = sf.file_id
-		WHERE sf.share_id = $1 AND sf.file_id = $2 AND f.deleted_at IS NULL`, a.Share.ID, fid).
-		Scan(&f.name, &f.size, &f.sum, &f.wrappedDEK, &f.keyID, &f.key, &f.scan)
-	if errors.Is(err, pgx.ErrNoRows) {
-		writeJSON(w, http.StatusNotFound, errBody("not_found"))
-		return
-	}
-	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, errBody("internal"))
-		return
-	}
-	if code, msg := scanRefusal(f.scan); code != 0 {
-		writeJSON(w, code, errBody(msg))
-		return
-	}
-	if !a.Share.AllowDownload {
+	if !g.allowDownload {
 		writeJSON(w, http.StatusForbidden, errBody("view_only"))
 		return
 	}
-	rs, err := s.openPlain(r.Context(), &f)
+	rs, err := s.openPlain(r.Context(), f)
 	if err != nil {
-		slog.Error("open file", "file", fid, "err", err)
+		slog.Error("open file", "file", f.id, "err", err)
 		writeJSON(w, http.StatusInternalServerError, errBody("internal"))
 		return
 	}
 	defer rs.Close()
-	plan, p, err := s.planDownload(r.Context(), &f, rs, a.Share.Watermark)
+	plan, p, err := s.planDownload(r.Context(), f, rs, g.watermark)
 	if err != nil {
-		slog.Error("plan download", "file", fid, "err", err)
+		slog.Error("plan download", "file", f.id, "err", err)
 		writeJSON(w, http.StatusInternalServerError, errBody("internal"))
 		return
 	}
@@ -72,10 +56,7 @@ func (s *server) recipientDownload(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusForbidden, errBody("unmarkable"))
 		return
 	}
-	ev := audit.Event{ActorType: "recipient", ActorID: a.Recipient.ID.String(), Detail: map[string]any{"share_id": a.Share.ID.String()}}
-	if a.Recipient.VendorID != nil {
-		ev.ActorType, ev.ActorID = "vendor", a.Recipient.VendorID.String()
-	}
+	ev := g.event()
 	st := 0
 	if plan.Method != mark.None {
 		if r.Method == http.MethodHead {
@@ -83,21 +64,21 @@ func (s *server) recipientDownload(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusOK)
 			return
 		}
-		if st = s.serveMarked(w, r, &f, rs, a, plan, p, ev); st == 0 {
-			if a.Share.Watermark && block { // the fallback below is unmarked
+		if st = s.serveMarked(w, r, f, rs, g, plan, p, ev); st == 0 {
+			if g.watermark && block { // the fallback below is unmarked
 				writeJSON(w, http.StatusForbidden, errBody("unmarkable"))
 				return
 			}
 		}
 	}
 	if st == 0 {
-		if st = s.serveUnmarked(w, r, &f, rs, a, ev); st == 0 {
+		if st = s.serveUnmarked(w, r, f, rs, g, ev); st == 0 {
 			return
 		}
 	}
 	if r.Method == http.MethodGet && (st == http.StatusOK || st == http.StatusPartialContent) {
-		if err := s.Shares.RecordDownload(context.WithoutCancel(r.Context()), a, fid); err != nil {
-			slog.Error("record share download", "share", a.Share.ID, "file", fid, "err", err)
+		if err := g.downloaded(context.WithoutCancel(r.Context()), f.id); err != nil {
+			slog.Error("record download", g.detail, g.source, "file", f.id, "err", err)
 		}
 	}
 }
@@ -164,17 +145,17 @@ func markedHeaders(w http.ResponseWriter, name string) {
 
 // serveMarked sends a freshly traced copy and returns 200. If marking fails before any byte is
 // sent it returns 0 (the caller falls back to unmarked); after that it aborts the response.
-func (s *server) serveMarked(w http.ResponseWriter, r *http.Request, f *fileRow, rs io.ReadSeeker, a *share.Access,
+func (s *server) serveMarked(w http.ResponseWriter, r *http.Request, f *fileRow, rs io.ReadSeeker, g *grant,
 	plan mark.Plan, p *preview.Preview, ev audit.Event) int {
 	ctx := r.Context()
-	code, err := mark.Start(ctx, s.Pool, mark.Download{FileID: f.id, ShareID: a.Share.ID, RecipientID: a.Recipient.ID,
+	code, err := mark.Start(ctx, s.Pool, mark.Download{FileID: f.id, ShareID: g.shareID, RecipientID: g.recipientID,
 		Method: plan.Method, IP: s.ip(r), UserAgent: UserAgent(r)})
 	if err != nil {
 		slog.Error("start download trace", "file", f.id, "err", err)
 		writeJSON(w, http.StatusInternalServerError, errBody("internal"))
 		return http.StatusInternalServerError
 	}
-	m := preview.Mark{Email: a.Recipient.Email, IP: s.ip(r), At: time.Now().UTC(), Code: code}
+	m := preview.Mark{Email: g.email, IP: s.ip(r), At: time.Now().UTC(), Code: code}
 	sum := sha256.New()
 	mr := &markedResponse{w: w, name: plan.OutName}
 	out := io.MultiWriter(mr, sum)
@@ -313,11 +294,11 @@ func buildMarked(ctx context.Context, rs io.ReadSeeker, method mark.Method, m pr
 
 // serveUnmarked serves the original with Range support under the (recipient, file) none trace
 // and returns the status served (0 if nothing was).
-func (s *server) serveUnmarked(w http.ResponseWriter, r *http.Request, f *fileRow, rs io.ReadSeeker, a *share.Access, ev audit.Event) int {
+func (s *server) serveUnmarked(w http.ResponseWriter, r *http.Request, f *fileRow, rs io.ReadSeeker, g *grant, ev audit.Event) int {
 	code := ""
 	if r.Method == http.MethodGet { // HEAD leaves no trace
 		var err error
-		code, err = mark.Start(r.Context(), s.Pool, mark.Download{FileID: f.id, ShareID: a.Share.ID, RecipientID: a.Recipient.ID,
+		code, err = mark.Start(r.Context(), s.Pool, mark.Download{FileID: f.id, ShareID: g.shareID, RecipientID: g.recipientID,
 			Method: mark.None, IP: s.ip(r), UserAgent: UserAgent(r)})
 		if err != nil {
 			slog.Error("start download trace", "file", f.id, "err", err)

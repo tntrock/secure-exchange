@@ -55,6 +55,11 @@ test("verify reports intact and broken chains", async () => {
   await screen.findByText("who10@x.com");
   fireEvent.click(screen.getByRole("button", { name: i18n.t("audit.verify") }));
   expect(await screen.findByText(i18n.t("audit.verifyBad", { id: 7 }))).toBeTruthy();
+  cleanup();
+  setup({ checked: 3, bad_id: 0, lost_id: 9 });
+  await screen.findByText("who10@x.com");
+  fireEvent.click(screen.getByRole("button", { name: i18n.t("audit.verify") }));
+  expect(await screen.findByText(i18n.t("audit.verifyLost", { id: 9 }))).toBeTruthy();
 });
 
 test("shows error when list fails", async () => {

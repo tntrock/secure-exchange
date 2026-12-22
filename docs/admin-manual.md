@@ -712,7 +712,7 @@ worker 會用 LibreOffice、poppler 與 FFmpeg 處理不受信任的檔案，因
 
 ## 11. 稽核紀錄
 
-所有安全相關事件都寫入資料庫的 `audit_log` 表。這張表**只能新增、不能修改或刪除**（資料庫規則擋下），每筆紀錄還包含前一筆的雜湊值，形成雜湊鏈，任何竄改都會讓鏈斷掉。
+所有安全相關事件都寫入資料庫的 `audit_log` 表。這張表**只能新增、不能修改或刪除**（資料庫規則擋下），每筆紀錄還帶有以金鑰計算、並包含前一筆的雜湊值（HMAC-SHA-256），形成雜湊鏈。金鑰以主金鑰加密保存，所以能寫入資料庫、但沒有主金鑰的人，無法改了紀錄再把鏈重算成有效。
 
 ### 在網頁上查詢
 
@@ -732,6 +732,18 @@ worker 會用 LibreOffice、poppler 與 FFmpeg 處理不受信任的檔案，因
 ### 驗證雜湊鏈
 
 按「驗證雜湊鏈」會重新計算整條鏈。結果會顯示已檢查的筆數；若有被竄改或遺失的紀錄，則顯示第一筆斷鏈的 id。
+
+只看鏈本身，看不出「最後幾筆被整批刪掉」。因此 app 每分鐘會把最新一筆的 id 與雜湊寫到資料庫以外的錨點檔 `/data/staging/audit-anchor.json`，並先確認上一次記下的那筆仍在。若那筆遺失或被更改：
+
+- 「驗證雜湊鏈」會顯示該筆的 id。
+- 「異常警示」會列出並寄信給管理員，錨點檔也不再更新。
+
+確認原因後（例如剛還原較舊的備份），刪除錨點檔即可重新開始：`docker compose exec app rm /data/staging/audit-anchor.json`。若原因不明，請先保留現況調查，並與 SIEM 收到的副本比對。
+
+限制：
+- 同時能改資料庫與 `sxdata` volume，或拿得到 `.env` 的人，仍可能掩蓋竄改。要防這種情況，請啟用下方的 syslog 轉送，把副本放在另一台主機。
+- 最近一分鐘內新增又被刪除的紀錄可能抓不到。
+- v1.1 以前的紀錄維持原本的無金鑰雜湊；升級後錨點會一併保護它們，但升級前的竄改無法追溯發現。
 
 **匯出與驗證本身也會寫入稽核紀錄**（`audit.export`、`audit.verify`）。
 
@@ -762,6 +774,7 @@ worker 會用 LibreOffice、poppler 與 FFmpeg 處理不受信任的檔案，因
 | 同一人（員工、收件人、廠商）一小時內下載或檢視大量**不同**檔案 | 預設 200 個 |
 | 同一帳號，或同一 IP，一小時內登入或驗證碼失敗多次 | 預設 30 次 |
 | 員工或管理員從 180 天內未用過的網路登入（IPv4 看 /24，IPv6 看 /48） | 預設開啟 |
+| 先前已知的稽核紀錄遺失或被更改（見[驗證雜湊鏈](#驗證雜湊鏈)） | 一律開啟 |
 
 - 前兩項填 `0` 表示關閉。同一對象的同一種警示 24 小時內只列一次，只更新次數。
 - 「從新的網路登入」會寄信給**帳號本人**；管理員只在該帳號是管理員時收到信，其他情況只列在頁面上。員工常在不同地點工作而覺得信太多時，可以關閉。
@@ -854,10 +867,11 @@ docker compose exec postgres psql -U sx -d sx -c \
 3. 還原檔案資料：
    ```sh
    docker run --rm --volumes-from "$(docker compose ps -aq app)" -v "$PWD:/backup" \
-     debian:bookworm-slim tar -C /data -xzf /backup/sxdata.tgz
+     debian:bookworm-slim tar -C /data --exclude=./staging/audit-anchor.json -xzf /backup/sxdata.tgz
    ```
 4. 選用：用同樣方式（把 `app` 換成 `caddy`）還原 `caddydata`，保留 TLS 憑證；不還原的話 Caddy 會重新申請。
-5. `docker compose up -d`。
+5. 還原到**原有**的 volume 時，刪除舊的稽核錨點檔 `staging/audit-anchor.json`（全新的 volume 不需要）；它記得比備份更新的紀錄，會被當成遺失而發出警示。
+6. `docker compose up -d`。
 
 ## 14. 主金鑰輪替
 

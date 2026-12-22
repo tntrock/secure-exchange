@@ -52,9 +52,9 @@ func TestDBErrors(t *testing.T) {
 		"SaveAttachment":   func() error { return e.svc.SaveAttachment(ctx, id, uuid.New(), uuid.New(), u.ID) },
 		"Summary":          func() error { _, _, _, err := e.svc.Summary(ctx, id, owner); return err },
 		"Export":           func() error { _, _, err := e.svc.Export(ctx, id, owner, &bytes.Buffer{}); return err },
-		"Maintain":         func() error { return e.svc.Maintain(ctx, audit.New(e.pool)) },
+		"Maintain":         func() error { return e.svc.Maintain(ctx, audit.New(e.pool, e.keys)) },
 		"dropStaleDrafts":  func() error { return e.svc.dropStaleDrafts(ctx) },
-		"sweepRetention":   func() error { return e.svc.sweepRetention(ctx, audit.New(e.pool)) },
+		"sweepRetention":   func() error { return e.svc.sweepRetention(ctx, audit.New(e.pool, e.keys)) },
 		"sendDigests":      func() error { return e.svc.sendDigests(ctx) },
 	}
 	for name, call := range calls {
@@ -68,7 +68,7 @@ func TestRunMaintenanceStops(t *testing.T) {
 	e := setup(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
-	go func() { e.svc.RunMaintenance(ctx, audit.New(e.pool), time.Millisecond); close(done) }()
+	go func() { e.svc.RunMaintenance(ctx, audit.New(e.pool, e.keys), time.Millisecond); close(done) }()
 	time.Sleep(20 * time.Millisecond)
 	cancel()
 	<-done

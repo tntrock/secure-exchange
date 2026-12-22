@@ -15,10 +15,10 @@ func ev(i int) Event {
 
 func TestAuditChainVerifies(t *testing.T) {
 	pool := testdb.New(t)
-	l := New(pool)
+	l := New(pool, testKeys)
 	ctx := context.Background()
-	if _, bad, err := l.Verify(ctx); err != nil || bad != 0 {
-		t.Fatalf("empty: %d %v", bad, err)
+	if rep, err := l.Verify(ctx); err != nil || rep.BadID != 0 {
+		t.Fatalf("empty: %d %v", rep.BadID, err)
 	}
 	for i := 0; i < 3; i++ {
 		if err := l.Append(ctx, ev(i)); err != nil {
@@ -30,8 +30,8 @@ func TestAuditChainVerifies(t *testing.T) {
 	if err := l.Append(ctx, e); err != nil {
 		t.Fatal(err)
 	}
-	if _, bad, err := l.Verify(ctx); err != nil || bad != 0 {
-		t.Fatalf("verify: %d %v", bad, err)
+	if rep, err := l.Verify(ctx); err != nil || rep.BadID != 0 {
+		t.Fatalf("verify: %d %v", rep.BadID, err)
 	}
 	got, _, err := l.List(ctx, Filter{ActionPrefix: ActLoginOK, Limit: 2})
 	if err != nil || len(got) != 2 {
@@ -41,7 +41,7 @@ func TestAuditChainVerifies(t *testing.T) {
 
 func TestAuditDetectsTamper(t *testing.T) {
 	pool := testdb.New(t)
-	l := New(pool)
+	l := New(pool, testKeys)
 	ctx := context.Background()
 	for i := 0; i < 3; i++ {
 		if err := l.Append(ctx, ev(i)); err != nil {
@@ -58,14 +58,14 @@ func TestAuditDetectsTamper(t *testing.T) {
 	if _, err := pool.Exec(ctx, `UPDATE audit_log SET result='fail' WHERE id=$1`, id); err != nil {
 		t.Fatal(err)
 	}
-	if _, bad, err := l.Verify(ctx); err != nil || bad != id {
-		t.Fatalf("want %d got %d %v", id, bad, err)
+	if rep, err := l.Verify(ctx); err != nil || rep.BadID != id {
+		t.Fatalf("want %d got %d %v", id, rep.BadID, err)
 	}
 }
 
 func TestAuditConcurrentAppends(t *testing.T) {
 	pool := testdb.New(t)
-	l := New(pool)
+	l := New(pool, testKeys)
 	ctx := context.Background()
 	var wg sync.WaitGroup
 	for i := 0; i < 50; i++ {
@@ -78,8 +78,8 @@ func TestAuditConcurrentAppends(t *testing.T) {
 		}(i)
 	}
 	wg.Wait()
-	if _, bad, err := l.Verify(ctx); err != nil || bad != 0 {
-		t.Fatalf("verify: %d %v", bad, err)
+	if rep, err := l.Verify(ctx); err != nil || rep.BadID != 0 {
+		t.Fatalf("verify: %d %v", rep.BadID, err)
 	}
 	var n int
 	pool.QueryRow(ctx, `SELECT count(*) FROM audit_log`).Scan(&n)

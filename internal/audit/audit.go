@@ -1,4 +1,4 @@
-// Package audit is an append-only, SHA-256 hash-chained audit log.
+// Package audit is an append-only audit log chained by HMAC-SHA-256 (rows up to v1.1: plain SHA-256).
 package audit
 
 import (
@@ -10,10 +10,13 @@ import (
 	"maps"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/tntrock/secure-exchange/internal/sxcrypto"
 )
 
 const (
@@ -105,6 +108,7 @@ type Entry struct {
 	PrevHash   []byte
 	Hash       []byte
 	ActorLabel string
+	v          int16
 }
 
 type Filter struct {
@@ -114,9 +118,15 @@ type Filter struct {
 	Limit                       int
 }
 
-type Log struct{ pool *pgxpool.Pool }
+type Log struct {
+	pool *pgxpool.Pool
+	keys *sxcrypto.Keyring
+	key  atomic.Pointer[macKey]
+	// AnchorFile holds the newest row known (see anchor); set it before use, empty = no anchor.
+	AnchorFile string
+}
 
-func New(pool *pgxpool.Pool) *Log { return &Log{pool: pool} }
+func New(pool *pgxpool.Pool, keys *sxcrypto.Keyring) *Log { return &Log{pool: pool, keys: keys} }
 
 // canonical is the hashed form: fixed field order, detail with sorted keys.
 func canonical(at time.Time, e Event, detail []byte) []byte {
@@ -149,6 +159,7 @@ func canonDetail(raw []byte) ([]byte, error) {
 	return json.Marshal(m)
 }
 
+// chain is the unkeyed form of vPlain rows, still needed to verify them.
 func chain(prev []byte, canon []byte) []byte {
 	h := sha256.New()
 	h.Write(prev)
@@ -180,6 +191,10 @@ func (l *Log) Append(ctx context.Context, e Event) error {
 	if err != nil {
 		return err
 	}
+	key, err := l.loadKey(ctx)
+	if err != nil {
+		return err
+	}
 	tx, err := l.pool.Begin(ctx)
 	if err != nil {
 		return err
@@ -194,18 +209,18 @@ func (l *Log) Append(ctx context.Context, e Event) error {
 		return err
 	}
 	at := time.Now().UTC().Truncate(time.Microsecond)
-	hash := chain(prev, canonical(at, e, detail))
+	hash := key.chain(prev, canonical(at, e, detail))
 	if _, err := tx.Exec(ctx, `INSERT INTO audit_log
-		(at, actor_type, actor_id, ip, user_agent, action, target_type, target_id, result, detail, prev_hash, hash)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
-		at, e.ActorType, e.ActorID, e.IP, e.UserAgent, e.Action, e.TargetType, e.TargetID, e.Result, detail, prev, hash); err != nil {
+		(at, actor_type, actor_id, ip, user_agent, action, target_type, target_id, result, detail, prev_hash, hash, v)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
+		at, e.ActorType, e.ActorID, e.IP, e.UserAgent, e.Action, e.TargetType, e.TargetID, e.Result, detail, prev, hash, vMAC); err != nil {
 		return err
 	}
 	return tx.Commit(ctx)
 }
 
 const (
-	selectCols = `a.id, a.at, a.actor_type, a.actor_id, a.ip, a.user_agent, a.action, a.target_type, a.target_id, a.result, a.detail, a.prev_hash, a.hash,
+	selectCols = `a.id, a.at, a.actor_type, a.actor_id, a.ip, a.user_agent, a.action, a.target_type, a.target_id, a.result, a.detail, a.prev_hash, a.hash, a.v,
 		COALESCE(u.email, sr.email, ru.email, '')`
 	fromJoins = ` FROM audit_log a
 		LEFT JOIN users u ON u.id::text = a.actor_id
@@ -218,37 +233,56 @@ func scan(rows pgx.Rows) (Entry, error) {
 	var raw []byte
 	e := &en.Event
 	if err := rows.Scan(&en.ID, &en.At, &e.ActorType, &e.ActorID, &e.IP, &e.UserAgent, &e.Action,
-		&e.TargetType, &e.TargetID, &e.Result, &raw, &en.PrevHash, &en.Hash, &en.ActorLabel); err != nil {
+		&e.TargetType, &e.TargetID, &e.Result, &raw, &en.PrevHash, &en.Hash, &en.v, &en.ActorLabel); err != nil {
 		return en, err
 	}
 	en.At = en.At.UTC()
 	return en, json.Unmarshal(raw, &e.Detail)
 }
 
-// Verify recomputes the chain in id order; returns rows checked and the first bad id (0 if intact).
-func (l *Log) Verify(ctx context.Context) (checked, badID int64, err error) {
+// Report is the outcome of Verify; it is intact when BadID and LostID are 0.
+type Report struct {
+	Checked int64
+	BadID   int64 // first row that does not fit the chain
+	LostID  int64 // row the anchor knows that is gone or was replaced
+}
+
+// Verify recomputes the chain in id order and compares it with the anchor.
+func (l *Log) Verify(ctx context.Context) (r Report, err error) {
+	key, err := l.loadKey(ctx)
+	if err != nil {
+		return r, err
+	}
+	if r.LostID, err = l.checkAnchor(ctx); err != nil {
+		return r, err
+	}
 	rows, err := l.pool.Query(ctx, `SELECT `+selectCols+fromJoins+` ORDER BY a.id`)
 	if err != nil {
-		return 0, 0, err
+		return r, err
 	}
 	defer rows.Close()
 	prev := make([]byte, 32)
 	for rows.Next() {
 		en, err := scan(rows)
 		if err != nil {
-			return checked, 0, err
+			return r, err
 		}
-		checked++
+		r.Checked++
 		detail, err := json.Marshal(en.Event.Detail)
 		if err != nil {
-			return checked, 0, err
+			return r, err
 		}
-		if !bytes.Equal(en.PrevHash, prev) || !bytes.Equal(en.Hash, chain(prev, canonical(en.At, en.Event, detail))) {
-			return checked, en.ID, nil
+		want, sum := int16(vMAC), key.chain
+		if en.ID < key.from {
+			want, sum = vPlain, chain
+		}
+		if en.v != want || !bytes.Equal(en.PrevHash, prev) || !bytes.Equal(en.Hash, sum(prev, canonical(en.At, en.Event, detail))) {
+			r.BadID = en.ID
+			return r, nil
 		}
 		prev = en.Hash
 	}
-	return checked, 0, rows.Err()
+	return r, rows.Err()
 }
 
 // where builds the shared filter predicate (BeforeID/Limit are handled by callers).

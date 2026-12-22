@@ -23,7 +23,7 @@ Self-hosted secure file exchange, open source (AGPL-3.0). One Go binary with the
 - **Vendor accounts:** for long-term partners: password plus mandatory two-factor authentication, a "Shared with me" list, and direct uploads to staff.
 - **Virus scanning:** every external upload is scanned by ClamAV; infected files are quarantined.
 - **Enforcement rules:** on the **Rules** page administrators set download ban, forced watermark, email-domain and external-IP restrictions, expiry and size limits, storage quota and retention; changes apply immediately, including to existing shares.
-- **Audit:** every change is written to a hash-chained audit log that can be verified, exported as CSV and forwarded to a SIEM via syslog; administrators can browse all shares.
+- **Audit:** every change is written to an audit log chained by keyed hashes that can be verified, exported as CSV and forwarded to a SIEM via syslog; administrators can browse all shares.
 - **Alerts:** many files taken in a short time, runs of failed sign-ins and sign-ins from a new network are listed for administrators and mailed.
 - **API tokens and a command-line tool:** where the administrator allows it, staff can create personal tokens with limited permissions and lifetime, and use `sxcli` to upload (resumable), download and share from scripts. Tokens never reach administration, and every action is audited.
 - **Automatic cleanup:** files of ended shares are deleted after the retention period, and expired sessions, verification codes and unsent mail are purged hourly.
@@ -235,7 +235,7 @@ Restoring requires the **same `SX_MASTER_KEYS` and `SX_ACTIVE_KEY_ID`** as when 
    docker compose exec -T postgres psql -U sx -d sx -v ON_ERROR_STOP=1 < sx.sql
    ```
 3. Restore the `sxdata` volume (or your S3 bucket):
-   `docker run --rm --volumes-from "$(docker compose ps -aq app)" -v "$PWD:/backup" debian:bookworm-slim tar -C /data -xzf /backup/sxdata.tgz`
+   `docker run --rm --volumes-from "$(docker compose ps -aq app)" -v "$PWD:/backup" debian:bookworm-slim tar -C /data --exclude=./staging/audit-anchor.json -xzf /backup/sxdata.tgz`
 4. Optional: restore the `caddydata` volume the same way (with `caddy` in place of `app`) to keep the TLS certificates; otherwise Caddy obtains new ones.
 5. `docker compose up -d`.
 

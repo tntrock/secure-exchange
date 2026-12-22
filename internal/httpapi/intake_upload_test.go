@@ -45,7 +45,7 @@ func TestIntakePatchAfterRevoke(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	users, log := auth.NewUsers(pool, keys), audit.New(pool)
+	users, log := auth.NewUsers(pool, keys), audit.New(pool, keys)
 	owner, err := users.Create(context.Background(), "a@x.com", "A", "staff", "password-12345")
 	if err != nil {
 		t.Fatal(err)
@@ -160,7 +160,7 @@ func TestIntakeRateLimitOnlyCreates(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	users, log := auth.NewUsers(pool, keys), audit.New(pool)
+	users, log := auth.NewUsers(pool, keys), audit.New(pool, keys)
 	rs := seedRules(t, pool)
 	svc := intake.NewService(pool, mail.NewOutbox(pool, keys, &mail.Recorder{}), keys, "https://x.example", rs)
 	ts := httptest.NewTLSServer(httpapi.NewServer(httpapi.Deps{

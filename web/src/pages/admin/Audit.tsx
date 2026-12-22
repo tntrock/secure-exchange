@@ -41,7 +41,7 @@ export default function Audit() {
       </form>
       <p>
         <a href={api.auditExportURL(applied)}>{t("audit.export")}</a>{" "}
-        <button onClick={() => api.auditVerify().then((r) => setVerify(r.bad_id ? t("audit.verifyBad", { id: r.bad_id }) : t("audit.verifyOk", { n: r.checked })), () => setErr(true))}>{t("audit.verify")}</button>
+        <button onClick={() => api.auditVerify().then((r) => setVerify(r.bad_id ? t("audit.verifyBad", { id: r.bad_id }) : r.lost_id ? t("audit.verifyLost", { id: r.lost_id }) : t("audit.verifyOk", { n: r.checked })), () => setErr(true))}>{t("audit.verify")}</button>
       </p>
       {verify && <p role="status">{verify}</p>}
       {err && <p className="error" role="alert">{t("app.error")}</p>}

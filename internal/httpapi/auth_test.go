@@ -63,7 +63,7 @@ func newEnv(t *testing.T, mods ...func(*Deps)) *env {
 	if err != nil {
 		t.Fatal(err)
 	}
-	e := &env{users: auth.NewUsers(pool, kr), audit: audit.New(pool), pool: pool, keys: kr, store: store}
+	e := &env{users: auth.NewUsers(pool, kr), audit: audit.New(pool, kr), pool: pool, keys: kr, store: store}
 	rs := seedRules(t, pool)
 	d := Deps{Users: e.users, Sessions: auth.NewSessions(pool), Audit: e.audit, SessionTTL: time.Hour, Pool: pool, Keys: kr, Store: store, Rules: rs, Shares: share.NewService(pool, mail.NewOutbox(pool, kr, &mail.Recorder{}), kr, "https://x.example", rs),
 		Requests: intake.NewService(pool, mail.NewOutbox(pool, kr, &mail.Recorder{}), kr, "https://x.example", rs),
@@ -302,8 +302,8 @@ func TestAuditOnLogin(t *testing.T) {
 			t.Fatal(got[0].Event)
 		}
 	}
-	if _, bad, err := e.audit.Verify(ctx); err != nil || bad != 0 {
-		t.Fatal(bad, err)
+	if rep, err := e.audit.Verify(ctx); err != nil || rep.BadID != 0 {
+		t.Fatal(rep.BadID, err)
 	}
 }
 

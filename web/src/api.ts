@@ -84,7 +84,7 @@ export interface AuditRow {
 }
 export type AuditQuery = { since?: string; until?: string; actor?: string; action?: string; target?: string; before?: number };
 export interface ForwardingStatus { enabled: boolean; pending: number; last_ok_at: string | null; failing_since: string | null; last_error: string; alert: boolean }
-export interface AlertInfo { id: string; kind: "many_files" | "logins_account" | "logins_ip" | "new_network"; subject: string; label: string; ip: string; count: number; created_at: string; last_at: string; acked_at: string | null; acked_by: string }
+export interface AlertInfo { id: string; kind: "many_files" | "logins_account" | "logins_ip" | "new_network" | "audit_lost"; subject: string; label: string; ip: string; count: number; created_at: string; last_at: string; acked_at: string | null; acked_by: string }
 export interface TokenInfo { id: string; name: string; scopes: string[]; created_at: string; expires_at: string; expired: boolean; last_used_at: string | null; last_ip: string }
 export interface TokenList { max_days: number; scopes: string[]; tokens: TokenInfo[] }
 export interface NotifyPrefs { first_open: boolean; download: boolean; upload: boolean }
@@ -222,7 +222,7 @@ export const api = {
   totpEnroll: (code: string) => call<{ mfa_required: boolean }>("POST", "/api/auth/totp/enroll", { code }),
   auditList: (q: AuditQuery) => call<{ entries: AuditRow[]; next_before: number }>("GET", `/api/admin/audit${auditQS(q)}`),
   auditExportURL: (q: AuditQuery) => `/api/admin/audit/export${auditQS({ ...q, before: undefined })}`,
-  auditVerify: () => call<{ checked: number; bad_id: number }>("POST", "/api/admin/audit/verify"),
+  auditVerify: () => call<{ checked: number; bad_id: number; lost_id: number }>("POST", "/api/admin/audit/verify"),
   auditForwarding: () => call<ForwardingStatus>("GET", "/api/admin/audit/forwarding"),
   shareAudit: (id: string, admin: boolean) => call<{ entries: AuditRow[] }>("GET", `/api/${admin ? "admin/" : ""}shares/${encodeURIComponent(id)}/audit`),
   alerts: (all = false) => call<{ open: number; alerts: AlertInfo[] }>("GET", `/api/admin/alerts${all ? "?all=1" : ""}`),

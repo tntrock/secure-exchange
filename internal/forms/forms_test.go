@@ -629,7 +629,7 @@ func TestCopyAndDelete(t *testing.T) {
 func TestMaintain(t *testing.T) {
 	e := setup(t)
 	ctx := context.Background()
-	log := audit.New(e.pool)
+	log := audit.New(e.pool, e.keys)
 	e.setRules(t, func(r *rules.Rules) { r.FormsPublic = rules.FormsPublicOn; r.RetentionDays = 5 })
 	f, token := e.newForm(t, ModePublic, func(in *Input) { in.Fields = append(in.Fields, Field{Type: TypeFile, Label: "f"}) })
 	_, a, err := e.svc.OpenPublic(ctx, token, ip, "ua")

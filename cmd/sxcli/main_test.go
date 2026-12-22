@@ -77,7 +77,7 @@ func setup(t *testing.T, scopes ...string) *world {
 	}
 	secret, _, err := tokens.Create(ctx, u, "cli", scopes, 1)
 	must(err)
-	log := audit.New(pool)
+	log := audit.New(pool, keys)
 	fs := forms.NewService(pool, ob, keys, "https://x.test", rs, store)
 	h := httpapi.NewServer(httpapi.Deps{Users: users, Sessions: auth.NewSessions(pool), Audit: log, SessionTTL: time.Hour, Pool: pool, Keys: keys,
 		Store: store, Rules: rs, Shares: share.NewService(pool, ob, keys, "https://x.test", rs), Tokens: tokens, Forms: fs,

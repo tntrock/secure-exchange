@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/netip"
 	"slices"
+	"strconv"
 	"time"
 
 	"github.com/google/uuid"
@@ -26,6 +27,7 @@ const (
 	LoginsAccount = "logins_account" // many failed sign-ins for one account or address
 	LoginsIP      = "logins_ip"      // many failed sign-ins from one IP address
 	NewNetwork    = "new_network"    // a staff account signed in from a network it had not used
+	AuditLost     = "audit_lost"     // an audit row that was known is gone or was changed
 )
 
 const (
@@ -118,13 +120,32 @@ func (s *Service) Step(ctx context.Context) error {
 	if err := tx.Commit(ctx); err != nil {
 		return err
 	}
+	s.record(ctx, raised)
+	return nil
+}
+
+// record writes new alerts to the audit log.
+func (s *Service) record(ctx context.Context, raised []Alert) {
 	for _, a := range raised { // also reaches a SIEM through syslog forwarding
 		if err := s.log.Append(context.WithoutCancel(ctx), audit.Event{ActorType: "system", ActorID: "alerts", Action: audit.ActAlertRaise, TargetType: "alert",
 			TargetID: a.ID.String(), Result: "ok", Detail: map[string]any{"kind": a.Kind, "subject": a.Subject, "ip": a.IP, "count": a.Count}}); err != nil {
 			slog.Error("alerts: audit", "err", err)
 		}
 	}
-	return nil
+}
+
+// AuditLost raises the alert that audit row id, known earlier, is gone or was changed. Step mails it.
+func (s *Service) AuditLost(ctx context.Context, id int64) error {
+	a := Alert{Kind: AuditLost, Subject: strconv.FormatInt(id, 10), ActorType: "system", Count: 1}
+	var isNew bool
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) (err error) {
+		isNew, err = s.raise(ctx, tx, &a)
+		return err
+	})
+	if err == nil && isNew {
+		s.record(ctx, []Alert{a})
+	}
+	return err
 }
 
 // detect judges the events in (from, upto] and returns the alerts that are new.
@@ -323,6 +344,8 @@ func who(a Alert) string {
 
 func line(a Alert) string {
 	switch a.Kind {
+	case AuditLost:
+		return fmt.Sprintf("稽核紀錄 #%s 遺失或被更改 / audit record #%s is missing or was changed", a.Subject, a.Subject)
 	case ManyFiles:
 		return fmt.Sprintf("%s — 一小時內存取 %d 個檔案 / accessed %d files within an hour (IP %s)", who(a), a.Count, a.Count, a.IP)
 	case NewNetwork:

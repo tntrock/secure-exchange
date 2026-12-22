@@ -41,7 +41,7 @@ func setup(t *testing.T) *env {
 	if err := rs.Seed(context.Background(), 30); err != nil {
 		t.Fatal(err)
 	}
-	e := &env{t: t, pool: pool, keys: keys, log: audit.New(pool), now: time.Now()}
+	e := &env{t: t, pool: pool, keys: keys, log: audit.New(pool, keys), now: time.Now()}
 	e.svc = New(pool, mail.NewOutbox(pool, keys, nil), rs, e.log, "https://sx.example")
 	e.svc.now = func() time.Time { return e.now }
 	e.exec(`UPDATE site_rules SET alert_files_per_hour = 5, alert_failed_logins = 4`)
@@ -304,4 +304,25 @@ func TestRunStops(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	e.svc.Run(ctx, time.Hour)
+}
+
+func TestAuditLost(t *testing.T) {
+	e := setup(t)
+	e.user("boss@x.test", "admin")
+	for range 3 { // reported every minute while it lasts, listed and audited once
+		if err := e.svc.AuditLost(context.Background(), 42); err != nil {
+			t.Fatal(err)
+		}
+	}
+	e.step()
+	if l := e.open(); len(l) != 1 || l[0].Kind != AuditLost || l[0].Subject != "42" {
+		t.Fatalf("%+v", l)
+	}
+	if m := e.mails("boss@x.test"); len(m) != 1 || !strings.Contains(m[0].Body, "#42") {
+		t.Fatalf("%+v", m)
+	}
+	ents, _, err := e.log.List(context.Background(), audit.Filter{ActionPrefix: audit.ActAlertRaise})
+	if err != nil || len(ents) != 1 {
+		t.Fatal(len(ents), err)
+	}
 }

@@ -74,7 +74,7 @@ test("share → verify → view → download → trace", async ({ staff, uniqueE
   // 8. from the tracing hit to the incident page: remove that person, and the open share stops working
   adminPage.on("dialog", (d) => d.accept());
   await adminPage.getByRole("row").getByRole("link", { name: recipient }).first().click();
-  await adminPage.getByRole("button", { name: "Remove only this person (1 shares)" }).click();
+  await adminPage.getByRole("button", { name: /^Remove only this person \(1 shares/ }).click();
   await expect(adminPage.getByRole("status")).toContainText("Done");
   await rp.reload();
   await expect(row(rp, png)).toBeHidden();

@@ -96,6 +96,7 @@ Edit `.env` and fill in at least the following:
 |---|---|
 | `SX_DOMAIN` | Public domain, e.g. `files.example.com` |
 | `POSTGRES_PASSWORD` | Database password, letters and digits only. Generate with `openssl rand -hex 24` |
+| `SX_WORKER_DB_PASSWORD` | Password of the preview worker's own database login; letters and digits only, generate a separate one |
 | `SX_MASTER_KEYS` | Master key, in the form `1:<key>`. Generate with `openssl rand -base64 32` |
 | `SX_ACTIVE_KEY_ID` | ID of the key currently in use; use `1` for a first install |
 | `SX_INIT_ADMIN_EMAIL` | Email of the first administrator |
@@ -141,6 +142,7 @@ All settings are environment variables in `.env`; after changing them, run `dock
 |---|---|---|
 | `SX_DOMAIN` | (required) | Public domain |
 | `POSTGRES_PASSWORD` | (required) | Password of the built-in database |
+| `SX_WORKER_DB_PASSWORD` | (required with compose) | Password of `sx_worker`, the worker's own database login. The app creates the login and resets its password and privileges on every start, so to change it, edit and run `docker compose up -d`. Without compose you may leave it empty and manage the login yourself |
 | `SX_HTTP_PORT`／`SX_HTTPS_PORT` | 80／443 | Host ports exposed to the outside |
 | `SX_BASE_URL` | `https://${SX_DOMAIN}` (compose); can be overridden in `.env` | Public URL, used for links in emails and the OIDC callback. **Does not include `SX_HTTPS_PORT`**; see the note below |
 | `SX_LISTEN` | `:8080` | Listen address inside the container (no change needed with compose; Caddy forwards to it) |
@@ -698,6 +700,8 @@ docker compose exec postgres psql -U sx -d sx -c \
 The worker uses LibreOffice, poppler and FFmpeg to process untrusted files, so it is strictly isolated:
 
 - No outbound network; it can only reach the database and internal services.
+- Its environment holds only what it needs, not the SMTP, LDAP, OIDC or administrator passwords. It still needs the master keys, because it decrypts files.
+- It logs in to the database as the restricted role `sx_worker`, which cannot read password hashes, sessions or tokens, and cannot change or delete audit records.
 - The root filesystem is read-only; decrypted files live only in the `/work` tmpfs (4 GiB) and are deleted when each job ends.
 - No swap is used (`memswap_limit` equals `mem_limit`), so decrypted data cannot be swapped out to disk. The worker refuses to start if `/work` is not a tmpfs.
 - 6 GiB of memory (including the 4 GiB tmpfs), 2 CPUs, 512 processes, all capabilities dropped, runs as a non-root user, and every external program has a timeout.
@@ -843,6 +847,8 @@ A restore must use the **same `SX_MASTER_KEYS` and `SX_ACTIVE_KEY_ID` as at back
    ```sh
    docker compose create
    docker compose up -d postgres
+   # the dump holds grants for this role; the app sets its password and privileges when it starts
+   docker compose exec -T postgres psql -U sx -d sx -c 'CREATE ROLE sx_worker'
    docker compose exec -T postgres psql -U sx -d sx -v ON_ERROR_STOP=1 < sx.sql
    ```
 3. Restore the file data:
@@ -912,6 +918,7 @@ curl -fsS <SX_BASE_URL>/healthz     # should return ok
 | Preview stays in "Processing" | Check `docker compose logs worker`; make sure the worker is running and has enough memory. |
 | Preview shows "Too large to preview" | The preview limit was exceeded or `/work` filled up; see [Online preview worker](#10-online-preview-worker). |
 | A download shows "The file is still being prepared, please try again shortly" | The watermarked version needs the preview to finish; wait until the preview is done. |
+| The worker log keeps showing `waiting for the app to prepare the database` | The app has not finished starting, or `SX_WORKER_DB_PASSWORD` in `.env` changed and only the worker was restarted. Check `docker compose logs app`, then run `docker compose up -d`. |
 | The worker refuses to start and mentions tmpfs | `/work` is not a tmpfs. Use the `docker-compose.yml` that ships with the project. |
 | Files cannot be decrypted | `SX_MASTER_KEYS` differs from the one at backup time, or an old key that is still in use was removed. |
 | Users are blocked with "Too many attempts, try again later" | Login and verification codes have a per-IP rate limit; it clears after a few minutes. |

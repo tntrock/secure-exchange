@@ -59,7 +59,7 @@ cp .env.example .env
 `certs/` is mounted read-only into the containers (CA files for LDAP, OIDC and syslog); it may stay empty. Then:
 
 ```sh
-# edit .env: SX_DOMAIN, POSTGRES_PASSWORD, SX_MASTER_KEYS, initial admin
+# edit .env: SX_DOMAIN, POSTGRES_PASSWORD, SX_WORKER_DB_PASSWORD, SX_MASTER_KEYS, initial admin
 openssl rand -base64 32      # use the output as the key in SX_MASTER_KEYS=1:<key>
 docker compose pull
 docker compose up -d
@@ -113,6 +113,7 @@ Files can be viewed in the browser without downloading them. The browser only ev
 Previews are rendered by a separate **worker** container (`docker compose up -d` starts it). It runs LibreOffice, poppler and FFmpeg on untrusted files, so it is locked down:
 
 - **No outbound network:** it is attached only to the internal `backend` network (with PostgreSQL and the app) and the internal `scan` network (with clamav); it cannot reach the internet.
+- **Few secrets, few rights:** its environment holds only what it needs (the master keys, but no SMTP, LDAP, OIDC or administrator passwords), and it uses a restricted database role that cannot read password hashes, sessions or tokens, nor change audit records.
 - **Read-only root filesystem;** decrypted files and intermediates live only on a tmpfs at `/work` (`SX_WORKER_TMP`, 4 GiB) and are deleted after each job. Rendered pages and segments are encrypted before they are stored.
 - **No swap:** `memswap_limit` equals `mem_limit`, so decrypted pages on the tmpfs can never be swapped to disk. The worker refuses to start if `/work` is not a tmpfs (`SX_WORKER_ALLOW_NON_TMPFS=1` overrides this for development only).
 - **Resource limits:** 6 GiB memory (including the 4 GiB tmpfs), 2 CPUs, 512 processes; all capabilities dropped, `no-new-privileges`, runs as uid 65532. Every external program has a timeout.
@@ -229,6 +230,8 @@ Restoring requires the **same `SX_MASTER_KEYS` and `SX_ACTIVE_KEY_ID`** as when 
    ```sh
    docker compose create
    docker compose up -d postgres
+   # the dump holds grants for this role; the app sets its password and privileges when it starts
+   docker compose exec -T postgres psql -U sx -d sx -c 'CREATE ROLE sx_worker'
    docker compose exec -T postgres psql -U sx -d sx -v ON_ERROR_STOP=1 < sx.sql
    ```
 3. Restore the `sxdata` volume (or your S3 bucket):

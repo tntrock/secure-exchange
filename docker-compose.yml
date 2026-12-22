@@ -30,10 +30,29 @@ services:
   worker:
     image: ghcr.io/tntrock/secure-exchange-worker:1.1.0
     restart: unless-stopped
-    env_file: .env
+    # Only what the worker uses, never env_file: a file that breaks out of LibreOffice/ffmpeg must not find the
+    # SMTP, LDAP or OIDC secrets here. sx_worker is a restricted database role that the app creates and maintains.
     environment:
       SX_BASE_URL: ${SX_BASE_URL:-https://${SX_DOMAIN:?set SX_DOMAIN in .env}}
-      SX_DATABASE_URL: postgres://sx:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/sx?sslmode=disable
+      SX_DATABASE_URL: postgres://sx_worker:${SX_WORKER_DB_PASSWORD:?set SX_WORKER_DB_PASSWORD in .env}@postgres:5432/sx?sslmode=disable
+      SX_MASTER_KEYS: ${SX_MASTER_KEYS:?set SX_MASTER_KEYS in .env}
+      SX_ACTIVE_KEY_ID: ${SX_ACTIVE_KEY_ID:?set SX_ACTIVE_KEY_ID in .env}
+      # empty = the default
+      SX_STORAGE: ${SX_STORAGE:-}
+      SX_STORAGE_DIR: ${SX_STORAGE_DIR:-}
+      SX_S3_ENDPOINT: ${SX_S3_ENDPOINT:-}
+      SX_S3_BUCKET: ${SX_S3_BUCKET:-}
+      SX_S3_ACCESS_KEY: ${SX_S3_ACCESS_KEY:-}
+      SX_S3_SECRET_KEY: ${SX_S3_SECRET_KEY:-}
+      SX_S3_REGION: ${SX_S3_REGION:-}
+      SX_S3_USE_SSL: ${SX_S3_USE_SSL:-}
+      SX_PREVIEW_MAX_BYTES: ${SX_PREVIEW_MAX_BYTES:-}
+      SX_PREVIEW_MAX_PAGES: ${SX_PREVIEW_MAX_PAGES:-}
+      SX_PREVIEW_MAX_VIDEO_BYTES: ${SX_PREVIEW_MAX_VIDEO_BYTES:-}
+      SX_PREVIEW_MAX_VIDEO_SECONDS: ${SX_PREVIEW_MAX_VIDEO_SECONDS:-}
+      SX_RENDER_DPI: ${SX_RENDER_DPI:-}
+      SX_SCAN_MAX_BYTES: ${SX_SCAN_MAX_BYTES:-}
+      SX_CLAMD_ADDR: ${SX_CLAMD_ADDR:-}
     read_only: true
     tmpfs:
       - /work:size=4g,mode=0700,uid=65532,gid=65532

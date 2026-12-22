@@ -58,7 +58,8 @@ func newEnv(t *testing.T, clamd string) *env {
 	if _, err := pool.Exec(ctx, `INSERT INTO request_uploaders (id, request_id, email) VALUES ($1,$2,'vendor@example.org')`, e.upl, e.reqID); err != nil {
 		t.Fatal(err)
 	}
-	e.w = &Worker{Pool: pool, Store: store, Keys: keys, Outbox: mail.NewOutbox(pool, keys, nil), Audit: audit.New(pool),
+	wp := testdb.Worker(t, pool) // the restricted role, as in production
+	e.w = &Worker{Pool: wp, Store: store, Keys: keys, Outbox: mail.NewOutbox(wp, keys, nil), Audit: audit.New(wp),
 		Cfg: config.ScanConfig{ClamdAddr: clamd, MaxBytes: 1 << 20}, BaseURL: "https://sx.example"}
 	return e
 }
@@ -366,7 +367,7 @@ func TestScanBadKeyRetries(t *testing.T) {
 
 func TestRunOnceDBError(t *testing.T) {
 	e := newEnv(t, "127.0.0.1:1")
-	e.pool.Close()
+	e.w.Pool.Close()
 	if _, err := e.w.RunOnce(ctx); err == nil {
 		t.Fatal("no error")
 	}
@@ -407,7 +408,7 @@ func TestScanShutdownKeepsJob(t *testing.T) {
 // A failing database does not stop Run; only the context does.
 func TestRunSurvivesErrors(t *testing.T) {
 	e := newEnv(t, "127.0.0.1:1")
-	e.pool.Close()
+	e.w.Pool.Close()
 	c, cancel := context.WithTimeout(ctx, 300*time.Millisecond)
 	defer cancel()
 	done := make(chan struct{})

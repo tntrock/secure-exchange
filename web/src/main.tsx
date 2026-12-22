@@ -12,6 +12,7 @@ import Vendors from "./pages/Vendors";
 import RequestDetail from "./pages/RequestDetail";
 import UploadPage from "./pages/intake/Upload";
 import Trace from "./pages/admin/Trace";
+import Incident from "./pages/admin/Incident";
 import RulesPage from "./pages/admin/Rules";
 import Users from "./pages/admin/Users";
 import AllShares from "./pages/admin/AllShares";
@@ -60,6 +61,7 @@ createRoot(document.getElementById("root")!).render(
         <Route path="/admin/audit" element={<Private roles={["admin"]}><Audit /></Private>} />
         <Route path="/admin/alerts" element={<Private roles={["admin"]}><Alerts /></Private>} />
         <Route path="/admin/trace" element={<Private roles={STAFF}><Trace /></Private>} />
+        <Route path="/admin/incident" element={<Private roles={["admin"]}><Incident /></Private>} />
         <Route path="/admin/rules" element={<Private roles={["admin"]}><RulesPage /></Private>} />
         <Route path="/admin/users" element={<Private roles={["admin"]}><Users /></Private>} />
         <Route path="/admin/shares" element={<Private roles={["admin"]}><AllShares /></Private>} />

@@ -212,6 +212,8 @@ func (s *server) routes() *http.ServeMux {
 	mux.Handle("GET /api/vendor/uploads", s.requireVendor(s.listVendorUploads))
 	mux.Handle("GET /api/invite/{token}", recipIP(s.inviteInfo))
 	mux.Handle("POST /api/invite/{token}", recipIP(s.activateVendor))
+	mux.Handle("POST /api/admin/incident", s.requireAdmin(s.incidentLookup))
+	mux.Handle("POST /api/admin/incident/contain", s.requireAdmin(s.incidentContain))
 	mux.Handle("POST /api/admin/trace", perIP(s.requireAdmin(s.trace)))
 	mux.Handle("GET /api/rules", s.requireUser(s.getRules))
 	mux.Handle("PUT /api/admin/rules", s.requireAdmin(s.putRules))

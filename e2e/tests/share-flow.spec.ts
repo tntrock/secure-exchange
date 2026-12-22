@@ -70,6 +70,14 @@ test("share → verify → view → download → trace", async ({ staff, uniqueE
     const hit = adminPage.getByRole("row").filter({ hasText: recipient }).filter({ hasText: method });
     await expect(hit.first()).toBeVisible();
   }
+
+  // 8. from the tracing hit to the incident page: remove that person, and the open share stops working
+  adminPage.on("dialog", (d) => d.accept());
+  await adminPage.getByRole("row").getByRole("link", { name: recipient }).first().click();
+  await adminPage.getByRole("button", { name: "Remove only this person (1 shares)" }).click();
+  await expect(adminPage.getByRole("status")).toContainText("Done");
+  await rp.reload();
+  await expect(row(rp, png)).toBeHidden();
 });
 
 test("edit a share: swap the file and cap the views while a recipient has it open", async ({ staff, uniqueEmail, newContext }, testInfo) => {

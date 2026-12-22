@@ -32,6 +32,8 @@ const (
 	ActFileView    = "file.view"
 	ActTraceLookup = "trace.lookup"
 
+	ActIncidentLookup = "incident.lookup"
+
 	ActShareCreate          = "share.create"
 	ActShareUpdate          = "share.update"
 	ActShareRevoke          = "share.revoke"
@@ -64,6 +66,7 @@ const (
 	ActUserActivate  = "user.activate"
 	ActUserPassword  = "user.password"
 	ActUserHandover  = "user.handover"
+	ActUserSignout   = "user.signout"
 
 	ActAlertRaise = "alert.raise"
 	ActAlertAck   = "alert.ack"

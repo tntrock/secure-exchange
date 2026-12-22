@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Link } from "react-router-dom";
 import { api, ApiError, fmtDate, type TraceResult } from "../../api";
 
 export default function Trace() {
@@ -53,7 +54,8 @@ export default function Trace() {
                 {res.hits.map((h, i) => (
                   <tr key={i}>
                     <td>{t(`trace.source.${h.source}`)}{h.via ? ` / ${t(`trace.via.${h.via}`)}` : ""}</td><td>{h.method && t(`trace.method.${h.method}`)}</td><td>{h.code}</td><td>{h.file_name}</td>
-                    <td>{h.owner_email}</td><td>{h.recipient_email}</td><td>{h.ip}</td><td>{fmtDate(h.at, i18n.language)}</td>
+                    <td>{h.owner_email}</td><td>{h.recipient_email && <Link to="/admin/incident" state={{ kind: "person", value: h.recipient_email }}>{h.recipient_email}</Link>}</td>
+                    <td>{h.ip && <Link to="/admin/incident" state={{ kind: "ip", value: h.ip }}>{h.ip}</Link>}</td><td>{fmtDate(h.at, i18n.language)}</td>
                   </tr>
                 ))}
               </tbody>

@@ -382,7 +382,7 @@ For longer work together, a shared space saves sending shares back and forth: ev
 - **Updating a file:** click "Versions…" on the file and upload the new one; earlier versions are kept. If you uploaded a file with the same name, click "Make it a new version".
 - **Finding files:** search by name, uploader or tag, and sort the list.
 - **Mail:** when others add files you get one summary a day at most; untick it on the space's page.
-- **Who sees what:** everyone in the space sees all files and each other's names and companies; vendors do not see other people's email addresses. If one vendor must not see something, open a separate space.
+- **Who sees what:** everyone in the space sees all files. Vendors see the names of staff and the company names of other vendors, but not the names of other vendors' people, nor anyone's email address. If one vendor must not see something, open a separate space.
 - **The end:** managers are reminded 7 days before. Vendors then lose access at once and staff can read it for another 30 days. A manager can bring it back with a later end date under "Settings", or delete the whole space.
 
 ## 7. Forms: surveys for outsiders
@@ -503,7 +503,7 @@ After you sign in you land on "Shared with me", which lists everything shared wi
 
 ### Shared spaces (vendors)
 
-When staff add you to a shared space, "Shared spaces" appears at the top. Everyone in a space works on the same files: you can view them, download or upload depending on your role, and delete what you uploaded. Other members see your name and company, not your email address; files you open or download may carry a watermark with your email. Once the space has ended you can no longer open it, so deal with files you need before then.
+When staff add you to a shared space, "Shared spaces" appears at the top. Everyone in a space works on the same files: you can view them, download or upload depending on your role, and delete what you uploaded. Staff see your name, company and email address; other vendors see only your company name; files you open or download may carry a watermark with your email. Once the space has ended you can no longer open it, so deal with files you need before then.
 
 ### Account expiry or deactivation
 

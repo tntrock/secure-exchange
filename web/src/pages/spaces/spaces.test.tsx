@@ -131,9 +131,11 @@ test("the digest can be turned off, and an ended space deleted", async () => {
 });
 
 test("a vendor who may only view gets neither uploads nor downloads, and can leave", async () => {
-  const f = site(detail({ workspace: { ...info, role: "viewer" }, me: "u2", members: people.map((p) => ({ ...p, email: undefined })), can_write: false, can_manage: false, can_download: false, marked: true }), [file("a")]);
+  const f = site(detail({ workspace: { ...info, role: "viewer" }, me: "u2", members: people.map((p) => ({ ...p, email: undefined, name: p.vendor ? "" : p.name })), can_write: false, can_manage: false, can_download: false, marked: true }), [file("a", { uploader: "" }), file("b", { uploader: "", mine: true })]);
   show(false);
-  expect(await screen.findByRole("button", { name: "View" })).toBeTruthy();
+  expect(await screen.findAllByRole("button", { name: "View" })).toHaveLength(2);
+  expect(screen.getByText("Name not shown")).toBeTruthy();
+  expect(screen.getAllByText(/^You/)).toHaveLength(2); // the upload and the row among the people
   for (const n of ["Versions…", "Tags…", "Delete", "Settings", "Copy one of my files…", "Add"]) expect(screen.queryByRole("button", { name: n })).toBeNull();
   expect(screen.queryByRole("link", { name: "Download" })).toBeNull();
   expect(document.querySelector('input[type="file"]')).toBeNull();

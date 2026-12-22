@@ -520,7 +520,7 @@ First verify the person's identity, then go to the "Users" page and click "Reset
 
 - They only see content shared with them that has not expired or been revoked. View-count limits, IP restrictions, watermark rules and one-time shares work as for other shares, and the watermark shows the vendor's email.
 - They can only upload to **staff who have shared with them** or **the staff member who created their account**, and cannot see the full staff list. Files uploaded by vendors are always virus-scanned.
-- In a [shared space](#shared-spaces) they were invited to, they see its files and the names and companies of the other members, but not their email addresses.
+- In a [shared space](#shared-spaces) they were invited to, they see its files, the names of staff members and the company names of other vendors, but not the names of other vendors' people, nor anyone's email address.
 
 ## 7. Mandatory rules
 

@@ -149,7 +149,7 @@ export default function Space({ staff }: { staff: boolean }) {
                     {o && <div><small>{t("spaces.sameName")}</small> <button onClick={() => void act(api.replaceFile(o.id, f.id, base))}>{t("spaces.makeVersion")}</button></div>}
                   </td>
                   <td>{fmtSize(f.size, lng)}</td>
-                  <td>{fmtDate(f.created_at, lng)}<div><small>{f.uploader || t("spaces.unnamed")}</small></div></td>
+                  <td>{fmtDate(f.created_at, lng)}<div><small>{f.uploader || t(f.mine ? "spaces.you" : "spaces.unnamed")}</small></div></td>
                   <td><ScanBadge status={f.scan_status} /></td>
                   <td>
                     {usable(f) && <>

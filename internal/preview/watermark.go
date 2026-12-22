@@ -152,22 +152,21 @@ func NewTraceCode() string {
 	return string(b[:])
 }
 
-func nullUUID(u uuid.UUID) any {
-	if u == uuid.Nil {
-		return nil
-	}
-	return u
+// Who is the person behind a trace: a share's recipient, or a member of a shared space.
+type Who struct {
+	Share, Recipient *uuid.UUID
+	Workspace, User  *uuid.UUID
 }
 
 // Trace returns the code for (session, file), creating it on first use.
-func Trace(ctx context.Context, pool Querier, fileID, shareID, recipientID uuid.UUID, sessionHash []byte, ip string) (string, bool, error) {
+func Trace(ctx context.Context, pool Querier, fileID uuid.UUID, who Who, sessionHash []byte, ip string) (string, bool, error) {
 	if len(ip) > 64 {
 		ip = ip[:64]
 	}
 	var code string
-	err := pool.QueryRow(ctx, `INSERT INTO view_traces (code, file_id, share_id, recipient_id, session_hash, ip)
-		VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT (session_hash, file_id) DO NOTHING RETURNING code`,
-		NewTraceCode(), fileID, nullUUID(shareID), nullUUID(recipientID), sessionHash, ip).Scan(&code)
+	err := pool.QueryRow(ctx, `INSERT INTO view_traces (code, file_id, share_id, recipient_id, workspace_id, user_id, session_hash, ip)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT (session_hash, file_id) DO NOTHING RETURNING code`,
+		NewTraceCode(), fileID, who.Share, who.Recipient, who.Workspace, who.User, sessionHash, ip).Scan(&code)
 	if err == nil {
 		return code, true, nil
 	}

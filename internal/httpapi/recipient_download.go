@@ -76,7 +76,7 @@ func (s *server) grantedDownload(w http.ResponseWriter, r *http.Request, g *gran
 			return
 		}
 	}
-	if r.Method == http.MethodGet && (st == http.StatusOK || st == http.StatusPartialContent) {
+	if r.Method == http.MethodGet && (st == http.StatusOK || st == http.StatusPartialContent) && g.downloaded != nil {
 		if err := g.downloaded(context.WithoutCancel(r.Context()), f.id); err != nil {
 			slog.Error("record download", g.detail, g.source, "file", f.id, "err", err)
 		}
@@ -148,7 +148,7 @@ func markedHeaders(w http.ResponseWriter, name string) {
 func (s *server) serveMarked(w http.ResponseWriter, r *http.Request, f *fileRow, rs io.ReadSeeker, g *grant,
 	plan mark.Plan, p *preview.Preview, ev audit.Event) int {
 	ctx := r.Context()
-	code, err := mark.Start(ctx, s.Pool, mark.Download{FileID: f.id, ShareID: g.shareID, RecipientID: g.recipientID,
+	code, err := mark.Start(ctx, s.Pool, mark.Download{FileID: f.id, Who: g.who,
 		Method: plan.Method, IP: s.ip(r), UserAgent: UserAgent(r)})
 	if err != nil {
 		slog.Error("start download trace", "file", f.id, "err", err)
@@ -298,7 +298,7 @@ func (s *server) serveUnmarked(w http.ResponseWriter, r *http.Request, f *fileRo
 	code := ""
 	if r.Method == http.MethodGet { // HEAD leaves no trace
 		var err error
-		code, err = mark.Start(r.Context(), s.Pool, mark.Download{FileID: f.id, ShareID: g.shareID, RecipientID: g.recipientID,
+		code, err = mark.Start(r.Context(), s.Pool, mark.Download{FileID: f.id, Who: g.who,
 			Method: mark.None, IP: s.ip(r), UserAgent: UserAgent(r)})
 		if err != nil {
 			slog.Error("start download trace", "file", f.id, "err", err)

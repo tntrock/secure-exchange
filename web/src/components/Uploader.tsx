@@ -13,7 +13,7 @@ const shouldRetry = (err: DetailedError) => {
   return (status < 400 || status >= 500 || [409, 423, 429].includes(status)) && (typeof navigator === "undefined" || navigator.onLine !== false);
 };
 
-function UploadItem({ file, endpoint, metadata, onDone, onError }: { file: File; endpoint: string; metadata?: Record<string, string>; onDone: (id: string) => void; onError?: OnError }) {
+export function UploadItem({ file, endpoint, metadata, onDone, onError }: { file: File; endpoint: string; metadata?: Record<string, string>; onDone: (id: string) => void; onError?: OnError }) {
   const { t } = useTranslation();
   const [why, setWhy] = useState("");
   const up = useRef<Upload | null>(null);

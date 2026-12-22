@@ -2,8 +2,7 @@ import { readFileSync } from "node:fs";
 import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "../helpers/fixtures";
 import { makePdf } from "../helpers/files";
-import { extractLink, waitForMail } from "../helpers/mail";
-import { secretFromOtpauth, totp } from "../helpers/totp";
+import { enrolVendor } from "../helpers/vendor";
 
 test("vendor lifecycle: invite → approve → enrol → share → upload → disable", async ({ staff, adminPage, uniqueEmail, newContext }, testInfo) => {
   test.setTimeout(8 * 60_000);
@@ -26,34 +25,8 @@ test("vendor lifecycle: invite → approve → enrol → share → upload → di
   await row(pending, vendor).getByRole("button", { name: "Approve" }).click();
   await expect(row(adminPage, vendor)).toContainText("Invited");
 
-  // 2. vendor: invite link, password, TOTP (secret taken from the invite lookup the page makes)
-  const invite = await waitForMail(vendor, { since: created, subject: /invited|受邀/ });
-  const vp = await (await newContext()).newPage();
-  const info = vp.waitForResponse((r) => r.url().includes("/api/invite/") && r.request().method() === "GET");
-  await vp.goto(extractLink(invite.text, /^\/invite\//));
-  const secret = secretFromOtpauth(((await (await info).json()) as { otpauth_url: string }).otpauth_url);
-  expect(secret).not.toBe("");
-  await vp.getByLabel("Password", { exact: true }).fill(vendorPassword);
-  await vp.getByLabel("Confirm password").fill(vendorPassword);
-  const success = vp.getByText(/Your account is active/);
-  await expect(async () => {
-    if (await success.isVisible()) return; // an earlier attempt went through
-    await vp.getByLabel("Code (6 digits)").fill(totp(secret));
-    await vp.getByRole("button", { name: "Activate account" }).click();
-    await expect(success).toBeVisible({ timeout: 5_000 });
-  }).toPass({ timeout: 30_000 });
-
-  // 3. vendor signs in (next step's code: the activation code cannot be reused) and lands on /vendor/shares
-  await vp.getByRole("link", { name: "Log in" }).click();
-  await vp.getByLabel("Email").fill(vendor);
-  await vp.getByLabel("Password").fill(vendorPassword);
-  await vp.getByRole("button", { name: "Log in" }).click();
-  await expect(async () => {
-    if (/\/vendor\/shares$/.test(vp.url())) return; // an earlier attempt navigated
-    await vp.getByLabel("Code (6 digits)").fill(totp(secret, Date.now() + 30_000));
-    await vp.getByRole("button", { name: "Verify" }).click();
-    await expect(vp).toHaveURL(/\/vendor\/shares$/, { timeout: 5_000 });
-  }).toPass({ timeout: 30_000 });
+  // 2.–3. vendor: invite link, password, TOTP, then signs in and lands on /vendor/shares
+  const vp = await enrolVendor(await newContext(), vendor, vendorPassword, created);
   await expect(vp.getByRole("heading", { name: "Shared with me" })).toBeVisible();
 
   // 4. staff shares a PDF with the vendor; the vendor sees and downloads it

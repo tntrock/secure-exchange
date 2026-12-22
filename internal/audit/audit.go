@@ -29,9 +29,15 @@ const (
 	ActDownload    = "file.download"
 	ActDelete      = "file.delete"
 	ActFileReplace = "file.replace"
-	ActKeyRotate   = "crypto.rotate"
-	ActFileView    = "file.view"
-	ActTraceLookup = "trace.lookup"
+
+	ActWorkspaceCreate       = "workspace.create"
+	ActWorkspaceUpdate       = "workspace.update"
+	ActWorkspaceEnd          = "workspace.end"
+	ActWorkspaceMember       = "workspace.member" // added, or given another role
+	ActWorkspaceMemberRemove = "workspace.member_remove"
+	ActKeyRotate             = "crypto.rotate"
+	ActFileView              = "file.view"
+	ActTraceLookup           = "trace.lookup"
 
 	ActIncidentLookup = "incident.lookup"
 

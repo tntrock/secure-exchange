@@ -44,7 +44,15 @@ type Rules struct {
 	AlertFailedLogins int            `json:"alert_failed_logins"`  // failed sign-ins an hour, per account and per IP; 0 = off
 	AlertNewNetwork   bool           `json:"alert_new_network"`    // tell staff about a sign-in from a new network
 	MonthlyReport     bool           `json:"monthly_report"`       // mail administrators a summary each month
+	Workspaces        string         `json:"workspaces"`           // who may open shared spaces: off, admins or staff
+	WorkspaceMaxDays  int            `json:"workspace_max_days"`   // 1..1825 from now to the end of a space
 }
+
+const (
+	WorkspacesOff    = "off"
+	WorkspacesAdmins = "admins"
+	WorkspacesStaff  = "staff"
+)
 
 // ValidationError names the offending JSON field and a machine-readable code (invalid, too_many, out_of_range).
 type ValidationError struct{ Field, Code string }
@@ -71,7 +79,7 @@ func (s *Service) HardMaxFile() int64 { return s.hardMaxFile }
 const cols = `force_watermark, forbid_download, share_max_days, share_default_days, max_file_bytes, max_share_bytes,
 	domain_block, domain_allow, external_ip_allow, upload_exts, upload_max_bytes, quota_bytes, retention_days, force_totp,
 	forms_public, forms_max_responses, api_token_max_days,
-	alert_files_per_hour, alert_failed_logins, alert_new_network, monthly_report`
+	alert_files_per_hour, alert_failed_logins, alert_new_network, monthly_report, workspaces, workspace_max_days`
 
 type queryRower interface {
 	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
@@ -83,7 +91,7 @@ func scan(ctx context.Context, q queryRower, suffix string) (Rules, error) {
 		&r.ForceWatermark, &r.ForbidDownload, &r.ShareMaxDays, &r.ShareDefaultDays, &r.MaxFileBytes, &r.MaxShareBytes,
 		&r.DomainBlock, &r.DomainAllow, &r.ExternalIPAllow, &r.UploadExts, &r.UploadMaxBytes, &r.QuotaBytes, &r.RetentionDays, &r.ForceTOTP,
 		&r.FormsPublic, &r.FormsMaxResponses, &r.APITokenMaxDays,
-		&r.AlertFilesPerHour, &r.AlertFailedLogins, &r.AlertNewNetwork, &r.MonthlyReport)
+		&r.AlertFilesPerHour, &r.AlertFailedLogins, &r.AlertNewNetwork, &r.MonthlyReport, &r.Workspaces, &r.WorkspaceMaxDays)
 	return r, err
 }
 
@@ -120,12 +128,12 @@ func (s *Service) Update(ctx context.Context, tx pgx.Tx, r Rules) (Rules, error)
 	_, err = tx.Exec(ctx, `UPDATE site_rules SET force_watermark=$1, forbid_download=$2, share_max_days=$3, share_default_days=$4,
 		max_file_bytes=$5, max_share_bytes=$6, domain_block=$7, domain_allow=$8, external_ip_allow=$9, upload_exts=$10,
 		upload_max_bytes=$11, quota_bytes=$12, retention_days=$13, force_totp=$14, forms_public=$15, forms_max_responses=$16, api_token_max_days=$17,
-		alert_files_per_hour=$18, alert_failed_logins=$19, alert_new_network=$20, monthly_report=$21,
+		alert_files_per_hour=$18, alert_failed_logins=$19, alert_new_network=$20, monthly_report=$21, workspaces=$22, workspace_max_days=$23,
 		updated_at=now() WHERE id=1`,
 		r.ForceWatermark, r.ForbidDownload, r.ShareMaxDays, r.ShareDefaultDays, r.MaxFileBytes, r.MaxShareBytes,
 		r.DomainBlock, r.DomainAllow, r.ExternalIPAllow, r.UploadExts, r.UploadMaxBytes, r.QuotaBytes, r.RetentionDays, r.ForceTOTP,
 		r.FormsPublic, r.FormsMaxResponses, r.APITokenMaxDays,
-		r.AlertFilesPerHour, r.AlertFailedLogins, r.AlertNewNetwork, r.MonthlyReport)
+		r.AlertFilesPerHour, r.AlertFailedLogins, r.AlertNewNetwork, r.MonthlyReport, r.Workspaces, r.WorkspaceMaxDays)
 	return before, err
 }
 
@@ -161,6 +169,19 @@ func (s *Service) normalise(r *Rules) error {
 	}
 	if r.FormsMaxResponses < 1 || r.FormsMaxResponses > MaxFormsResponses {
 		return bad("forms_max_responses", "out_of_range")
+	}
+	switch r.Workspaces {
+	case "":
+		r.Workspaces = WorkspacesOff // clients from before spaces omit it
+	case WorkspacesOff, WorkspacesAdmins, WorkspacesStaff:
+	default:
+		return bad("workspaces", "invalid")
+	}
+	if r.WorkspaceMaxDays == 0 {
+		r.WorkspaceMaxDays = 365
+	}
+	if r.WorkspaceMaxDays < 1 || r.WorkspaceMaxDays > 1825 {
+		return bad("workspace_max_days", "out_of_range")
 	}
 	if r.APITokenMaxDays < 0 || r.APITokenMaxDays > 365 {
 		return bad("api_token_max_days", "out_of_range")

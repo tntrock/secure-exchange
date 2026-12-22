@@ -37,18 +37,18 @@ func TestReplace(t *testing.T) {
 	}
 	bad := func(cur, next uuid.UUID, want string) {
 		t.Helper()
-		if _, err := e.svc.Replace(ctx, e.owner.ID, cur, next); err == nil || !strings.Contains(err.Error(), want) {
+		if _, err := e.svc.Replace(ctx, e.owner.ID, nil, cur, next); err == nil || !strings.Contains(err.Error(), want) {
 			t.Fatalf("got %v, want %q", err, want)
 		}
 	}
 	ok := func(cur, next uuid.UUID, version, shares int) {
 		t.Helper()
-		if r, err := e.svc.Replace(ctx, e.owner.ID, cur, next); err != nil || r.Version != version || len(r.Shares) != shares {
+		if r, err := e.svc.Replace(ctx, e.owner.ID, nil, cur, next); err != nil || r.Version != version || len(r.Shares) != shares {
 			t.Fatalf("%+v %v", r, err)
 		}
 	}
 	stranger := e.user(t, "eve@x.com", "Eve")
-	if _, err := e.svc.Replace(ctx, stranger.ID, v1, v2); !errors.Is(err, ErrNotFound) {
+	if _, err := e.svc.Replace(ctx, stranger.ID, nil, v1, v2); !errors.Is(err, ErrNotFound) {
 		t.Fatal(err)
 	}
 	bad(v1, v1, "file: invalid")
@@ -111,7 +111,7 @@ func TestReplaceDatabaseFailure(t *testing.T) {
 		if _, err := e.pool.Exec(ctx, breakIt); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := e.svc.Replace(ctx, e.owner.ID, v1, v2); err == nil {
+		if _, err := e.svc.Replace(ctx, e.owner.ID, nil, v1, v2); err == nil {
 			t.Fatal("no error after", breakIt)
 		}
 		var on uuid.UUID

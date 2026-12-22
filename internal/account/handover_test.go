@@ -24,6 +24,9 @@ func TestHandover(t *testing.T) {
 	gone := own(ann.ID)
 	e.exec(`UPDATE files SET deleted_at = now() WHERE id = $1`, gone)
 	own(eve.ID)
+	space := uuid.New()
+	e.exec(`INSERT INTO workspaces (id, name, owner_id, allow_download, watermark, expires_at) VALUES ($1,'w',$2,true,false,now()+interval '1 day')`, space, ann.ID)
+	e.exec(`INSERT INTO workspace_members (workspace_id, user_id, role) VALUES ($1,$2,'manager'), ($1,$3,'viewer')`, space, ann.ID, bob.ID)
 	e.exec(`UPDATE users SET created_by = $2 WHERE id = $1`, ven, ann.ID)
 
 	invited := len(e.mails()) // the vendor's own invitation
@@ -46,7 +49,7 @@ func TestHandover(t *testing.T) {
 		t.Fatal("mail for a refused handover")
 	}
 
-	want := Holdings{Files: 1, Bytes: 10, Shares: 2, Requests: 2, Vendors: 1}
+	want := Holdings{Files: 1, Bytes: 10, Shares: 2, Requests: 2, Vendors: 1, Spaces: 1}
 	if h, err := e.svc.Holdings(ctx, ann.ID); err != nil || h != want {
 		t.Fatalf("%+v %v", h, err)
 	}
@@ -61,6 +64,10 @@ func TestHandover(t *testing.T) {
 	}
 	if h, _ := e.svc.Holdings(ctx, eve.ID); h.Files != 1 || h.Shares != 1 {
 		t.Fatalf("a third person's data moved: %+v", h)
+	}
+	var members string // the new owner manages the space, the old one is out of it
+	if err := e.svc.pool.QueryRow(ctx, `SELECT string_agg(user_id::text || role, ',') FROM workspace_members`).Scan(&members); err != nil || members != bob.ID.String()+"manager" {
+		t.Fatal(members, err)
 	}
 	var uploads int
 	if err := e.svc.pool.QueryRow(ctx, `SELECT count(*) FROM uploads WHERE owner_id = $1`, bob.ID).Scan(&uploads); err != nil || uploads != 2 {

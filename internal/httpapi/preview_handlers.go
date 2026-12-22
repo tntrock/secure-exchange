@@ -20,6 +20,7 @@ import (
 	"github.com/tntrock/secure-exchange/internal/audit"
 	"github.com/tntrock/secure-exchange/internal/auth"
 	"github.com/tntrock/secure-exchange/internal/preview"
+	"github.com/tntrock/secure-exchange/internal/workspace"
 )
 
 // previewHandler serves one view of fileID; a is nil for the owner (no watermark, no trace).
@@ -63,8 +64,17 @@ func (s *server) previewRoutes(mux *http.ServeMux) {
 		}))
 	}
 	recip, vendorShare := shared(s.requireRecipient), shared(s.requireVendorShare)
+	space := func(h previewHandler) http.Handler {
+		return noHead(s.requireMember(func(w http.ResponseWriter, r *http.Request, a *workspace.Access) {
+			g := s.spaceGrant(r, a)
+			if f, ok := s.grantedFile(w, r, g); ok {
+				viewHeaders(w)
+				h(w, r, f.id, g)
+			}
+		}))
+	}
 	for prefix, wrap := range map[string]func(previewHandler) http.Handler{"/api/files/{id}": own, "/api/s/{token}/files/{fid}": recip,
-		"/api/vendor/shares/{id}/files/{fid}": vendorShare, "/api/admin/files/{id}": admin} {
+		"/api/vendor/shares/{id}/files/{fid}": vendorShare, "/api/workspaces/{ws}/files/{fid}": space, "/api/admin/files/{id}": admin} {
 		mux.Handle("GET "+prefix+"/preview", wrap(s.previewStatus))
 		mux.Handle("GET "+prefix+"/preview/pages/{n}", wrap(s.previewPage))
 		mux.Handle("GET "+prefix+"/preview/video.m3u8", wrap(s.previewPlaylist))
@@ -157,7 +167,7 @@ func (s *server) mark(r *http.Request, g *grant, fid uuid.UUID) (preview.Mark, b
 		return preview.Mark{}, false, nil
 	}
 	ip := s.ip(r)
-	code, created, err := preview.Trace(r.Context(), s.Pool, fid, g.shareID, g.recipientID, g.sessionHash, ip)
+	code, created, err := preview.Trace(r.Context(), s.Pool, fid, g.who, g.sessionHash, ip)
 	if err != nil {
 		return preview.Mark{}, false, err
 	}

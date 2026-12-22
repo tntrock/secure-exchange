@@ -346,7 +346,7 @@ func pathUUID(w http.ResponseWriter, r *http.Request, name string) (uuid.UUID, b
 func (s *server) unmarkable(ctx context.Context, owner uuid.UUID, ids []uuid.UUID) ([]uuid.UUID, error) {
 	rows, err := s.Pool.Query(ctx, `SELECT f.id, f.name, f.size, f.sha256, f.wrapped_dek, f.key_id, f.storage_key, p.kind, p.status
 		FROM files f LEFT JOIN file_previews p ON p.file_id = f.id
-		WHERE f.id = ANY($1) AND f.owner_id = $2 AND f.deleted_at IS NULL`, ids, owner)
+		WHERE f.id = ANY($1) AND f.owner_id = $2 AND f.workspace_id IS NULL AND f.deleted_at IS NULL`, ids, owner)
 	if err != nil {
 		return nil, err
 	}

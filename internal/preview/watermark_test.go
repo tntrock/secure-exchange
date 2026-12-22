@@ -15,8 +15,6 @@ import (
 
 	"golang.org/x/image/font"
 	"golang.org/x/image/font/opentype"
-
-	"github.com/google/uuid"
 )
 
 func whiteImg(w, h int) *image.RGBA {
@@ -113,15 +111,15 @@ func TestTraceStablePerSession(t *testing.T) {
 	pool, owner := newPool(t)
 	f := addFile(t, pool, owner, "a.png", 1, []byte{1}, 1, "")
 	s1, s2 := []byte("session-one-hash"), []byte("session-two-hash")
-	c1, created, err := Trace(ctx, pool, f, uuid.Nil, uuid.Nil, s1, strings.Repeat("9", 100))
+	c1, created, err := Trace(ctx, pool, f, Who{}, s1, strings.Repeat("9", 100))
 	if err != nil || !created {
 		t.Fatalf("first: %v %v", created, err)
 	}
-	c1b, created, err := Trace(ctx, pool, f, uuid.Nil, uuid.Nil, s1, "1.1.1.1")
+	c1b, created, err := Trace(ctx, pool, f, Who{}, s1, "1.1.1.1")
 	if err != nil || created || c1b != c1 {
 		t.Fatalf("second: %q %v %v", c1b, created, err)
 	}
-	c2, created, err := Trace(ctx, pool, f, uuid.Nil, uuid.Nil, s2, "1.1.1.1")
+	c2, created, err := Trace(ctx, pool, f, Who{}, s2, "1.1.1.1")
 	if err != nil || !created || c2 == c1 {
 		t.Fatalf("other session: %q %v %v", c2, created, err)
 	}
@@ -217,7 +215,7 @@ func TestTraceConcurrentSameSession(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			<-start
-			c, cr, err := Trace(ctx, pool, f, uuid.Nil, uuid.Nil, []byte("same-session"), "1.1.1.1")
+			c, cr, err := Trace(ctx, pool, f, Who{}, []byte("same-session"), "1.1.1.1")
 			if err != nil {
 				t.Error(err)
 			}

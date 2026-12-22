@@ -4,7 +4,7 @@ import { api, ApiError, type Rules } from "../../api";
 
 const MiB = 1048576;
 const BOOLS = ["force_totp", "force_watermark", "forbid_download", "alert_new_network", "monthly_report"] as const;
-const DAYS = ["share_max_days", "share_default_days", "retention_days", "forms_max_responses", "api_token_max_days", "alert_files_per_hour", "alert_failed_logins"] as const;
+const DAYS = ["share_max_days", "share_default_days", "retention_days", "forms_max_responses", "api_token_max_days", "alert_files_per_hour", "alert_failed_logins", "workspace_max_days"] as const;
 const SIZES = ["max_file_bytes", "max_share_bytes", "upload_max_bytes", "quota_bytes"] as const;
 const LISTS = ["domain_block", "domain_allow", "upload_exts", "external_ip_allow"] as const;
 const SECTIONS: { title: string; keys: readonly (keyof Rules)[] }[] = [
@@ -12,6 +12,7 @@ const SECTIONS: { title: string; keys: readonly (keyof Rules)[] }[] = [
   { title: "alerts", keys: ["alert_files_per_hour", "alert_failed_logins", "alert_new_network"] },
   { title: "report", keys: ["monthly_report"] },
   { title: "sharing", keys: ["force_watermark", "forbid_download", "share_max_days", "share_default_days", "max_share_bytes"] },
+  { title: "workspaces", keys: ["workspaces", "workspace_max_days"] },
   { title: "recipients", keys: ["domain_block", "domain_allow", "external_ip_allow"] },
   { title: "external", keys: ["upload_exts", "upload_max_bytes"] },
   { title: "storage", keys: ["max_file_bytes", "quota_bytes", "retention_days"] },
@@ -35,6 +36,7 @@ export default function RulesPage() {
     for (const k of SIZES) s[k] = String(r[k] / MiB);
     for (const k of LISTS) s[k] = (r[k] ?? []).join("\n");
     s.forms_public = r.forms_public ?? "no_files";
+    s.workspaces = r.workspaces ?? "off";
     setF(s);
   };
   useEffect(() => { api.rules().then(load, () => setErr({ field: "", msg: t("app.error") })); }, [t]);
@@ -51,6 +53,7 @@ export default function RulesPage() {
     for (const k of SIZES) body[k] = Math.round(Number(f[k]) * MiB);
     for (const k of LISTS) body[k] = split(f[k] as string);
     body.forms_public = f.forms_public;
+    body.workspaces = f.workspaces;
     try {
       const r = await api.saveRules(body as unknown as Rules);
       load(r.rules);
@@ -73,6 +76,8 @@ export default function RulesPage() {
       return <div key={k}><label className="check"><input type="checkbox" checked={f[k] as boolean} onChange={(e) => set(k, e.target.checked)} />{t(`rules.${k}`)}</label>{k === "force_totp" && <p role="note">{t("rules.force_totp_help")}</p>}{msg}</div>;
     if (k === "forms_public")
       return <div key={k}><label>{t("rules.forms_public")}<select value={f[k] as string} onChange={(e) => set(k, e.target.value)}>{(["off", "no_files", "on"] as const).map((v) => <option key={v} value={v}>{t(`rules.forms_public_opt.${v}`)}</option>)}</select></label>{msg}</div>;
+    if (k === "workspaces")
+      return <div key={k}><label>{t("rules.workspaces")}<select value={f[k] as string} onChange={(e) => set(k, e.target.value)}>{(["off", "admins", "staff"] as const).map((v) => <option key={v} value={v}>{t(`rules.workspaces_opt.${v}`)}</option>)}</select></label>{msg}</div>;
     if ((LISTS as readonly string[]).includes(k))
       return <div key={k}><label>{t(`rules.${k}`)}<textarea rows={3} value={f[k] as string} onChange={(e) => set(k, e.target.value)} /></label>{k === "external_ip_allow" && <p role="note">{t("rules.ipHint")}</p>}{msg}</div>;
     return <div key={k}><label>{t(`rules.${k}`)}<input type="number" min={0} step="any" value={f[k] as string} onChange={(e) => set(k, e.target.value)} /></label>{msg}</div>;

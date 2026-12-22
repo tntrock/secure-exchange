@@ -41,7 +41,7 @@ func setup(t *testing.T) fx {
 }
 
 func (f fx) dl(m Method) Download {
-	return Download{FileID: f.file, ShareID: f.share, RecipientID: f.recip, Method: m, IP: "1.2.3.4", UserAgent: "ua"}
+	return Download{FileID: f.file, Who: Who{Share: &f.share, Recipient: &f.recip}, Method: m, IP: "1.2.3.4", UserAgent: "ua"}
 }
 
 func count(t *testing.T, f fx) (n int) {

@@ -22,7 +22,7 @@ const workerLockKey = 7463 // audit uses 7461, syslogfwd 7462
 // tokens nor change or delete audit rows. A new query in internal/preview or internal/scan may need a line here.
 var workerGrants = []string{
 	`SELECT ON {s}.goose_db_version`,
-	`SELECT (id, name, size, wrapped_dek, key_id, storage_key, deleted_at, owner_id, request_id, uploader_id, vendor_id, form_response_id),
+	`SELECT (id, name, size, wrapped_dek, key_id, storage_key, deleted_at, owner_id, request_id, uploader_id, vendor_id, form_response_id, workspace_id, uploaded_by),
 		UPDATE (scan_status, scan_result) ON {s}.files`,
 	`SELECT, UPDATE ON {s}.file_previews, {s}.render_jobs`,
 	`SELECT, INSERT, UPDATE, DELETE ON {s}.preview_items`,

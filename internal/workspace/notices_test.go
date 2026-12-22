@@ -153,3 +153,44 @@ func TestManagersKeepAnEndedSpace(t *testing.T) {
 		t.Fatal("no error from a closed pool")
 	}
 }
+
+func TestAdministration(t *testing.T) {
+	e := setup(t)
+	id, other := e.space(), e.space()
+	e.add(id, e.ven, Member)
+	e.add(other, e.ven, Viewer)
+	e.file(id, e.ven, "clean")
+	l, err := e.svc.All(ctx)
+	if err != nil || len(l) != 2 {
+		t.Fatal(l, err)
+	}
+	for _, o := range l {
+		if o.Owner != "ann@x.com" || o.Staff != 1 || o.Vendors != 1 || o.Ended || (o.ID == id) != (o.Files == 1 && o.Bytes == 10) {
+			t.Fatalf("%+v", o)
+		}
+	}
+	if ids, err := e.svc.RemoveEverywhere(ctx, " VEN@acme.com"); err != nil || len(ids) != 2 {
+		t.Fatal(ids, err)
+	}
+	if ids, err := e.svc.RemoveEverywhere(ctx, "ann@x.com"); err != nil || len(ids) != 0 { // the owner stays
+		t.Fatal(ids, err)
+	}
+	for _, want := range []bool{true, false} {
+		if ended, err := e.svc.AdminEnd(ctx, id); err != nil || ended != want {
+			t.Fatal(ended, err)
+		}
+	}
+	a := e.open(e.ann, other)
+	e.pool.Close()
+	_, e1 := e.svc.All(ctx)
+	_, e2 := e.svc.RemoveEverywhere(ctx, "x")
+	_, e3 := e.svc.AdminEnd(ctx, other)
+	_, e4 := e.svc.Members(ctx, a)
+	_, e5 := e.svc.Files(ctx, a)
+	_, e6 := e.svc.Relevant(ctx, e.bob)
+	for i, err := range []error{e1, e2, e3, e4, e5, e6} {
+		if err == nil {
+			t.Error("no error from a closed pool:", i+1)
+		}
+	}
+}

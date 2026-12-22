@@ -294,3 +294,38 @@ func TestWorkspaceLifecycle(t *testing.T) {
 		t.Fatalf("%+v", ev)
 	}
 }
+
+// A database that fails answers 500 everywhere: nothing is let through, and nothing looks like a success.
+func TestWorkspaceDatabaseFailure(t *testing.T) {
+	e, base, _, _ := spaceEnv(t)
+	e.admin(t)
+	id := strings.TrimPrefix(base, "/api/workspaces/")
+	breaks := func(sql, undo string, calls ...[]any) {
+		t.Helper()
+		if _, err := e.pool.Exec(context.Background(), sql); err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range calls {
+			var body any
+			if len(c) > 2 {
+				body = c[2]
+			}
+			if resp, b := e.do(t, c[0].(string), c[1].(string), body); resp.StatusCode != 500 {
+				t.Errorf("%s: %s %s: %d %s", sql, c[0], c[1], resp.StatusCode, b)
+			}
+		}
+		if _, err := e.pool.Exec(context.Background(), undo); err != nil {
+			t.Fatal(err)
+		}
+	}
+	breaks(`ALTER TABLE vendor_orgs RENAME TO x`, `ALTER TABLE x RENAME TO vendor_orgs`, []any{"GET", base}, []any{"GET", base + "/files"})
+	breaks(`ALTER TABLE workspace_members RENAME digest_to TO x`, `ALTER TABLE workspace_members RENAME x TO digest_to`, []any{"PUT", base + "/notify", map[string]bool{"on": true}})
+	breaks(`ALTER TABLE workspace_members RENAME TO x`, `ALTER TABLE x RENAME TO workspace_members`, []any{"GET", "/api/workspaces"}, []any{"GET", base},
+		[]any{"POST", "/api/workspaces", map[string]any{"name": "New", "expires_at": time.Now().Add(48 * time.Hour)}})
+	wantStatus(t, e, "PUT", base+"/notify", "no object", 400, "")
+	wantStatus(t, e, "POST", "/api/workspaces", "no object", 400, "")
+	e.loginAs(t, "adm@x.com", "")
+	breaks(`ALTER TABLE workspaces RENAME TO x`, `ALTER TABLE x RENAME TO workspaces`, []any{"GET", "/api/admin/workspaces"}, []any{"POST", "/api/admin/workspaces/" + id + "/end"},
+		[]any{"POST", "/api/admin/incident/contain", map[string]any{"workspaces": []string{id}}}, []any{"POST", "/api/admin/incident/contain", map[string]any{"email": "ven@acme.com"}},
+		[]any{"POST", "/api/admin/incident", map[string]string{"ip": "1.2.3.4"}})
+}

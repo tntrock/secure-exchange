@@ -28,6 +28,7 @@ const (
 	ActUpload      = "file.upload"
 	ActDownload    = "file.download"
 	ActDelete      = "file.delete"
+	ActFileReplace = "file.replace"
 	ActKeyRotate   = "crypto.rotate"
 	ActFileView    = "file.view"
 	ActTraceLookup = "trace.lookup"

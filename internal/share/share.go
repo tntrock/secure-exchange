@@ -327,7 +327,7 @@ func (s *Service) checkLimits(expires time.Time, maxViews *int, rl rules.Rules) 
 // The rows of add are locked FOR SHARE, so none is deleted before the caller commits.
 func checkFiles(ctx context.Context, tx pgx.Tx, owner uuid.UUID, add, all []uuid.UUID, allowDownload bool, rl rules.Rules) error {
 	var n int
-	if err := tx.QueryRow(ctx, `SELECT count(*) FROM (SELECT id FROM files WHERE id = ANY($1) AND owner_id = $2 AND deleted_at IS NULL FOR SHARE) f`, add, owner).Scan(&n); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM (SELECT id FROM files WHERE id = ANY($1) AND owner_id = $2 AND deleted_at IS NULL AND superseded_at IS NULL FOR SHARE) f`, add, owner).Scan(&n); err != nil {
 		return err
 	}
 	if n != len(add) {

@@ -97,7 +97,10 @@ var scopes = map[string]scope{
 	"file": {
 		files:  fileIDs,
 		events: `a.target_id IN (SELECT id::text FROM (` + fileIDs + `) f)`,
-		shares: `SELECT share_id FROM share_files WHERE file_id IN (` + fileIDs + `)`,
+		// the traces find shares the file has since been taken off or replaced on
+		shares: `SELECT share_id FROM share_files WHERE file_id IN (` + fileIDs + `)
+			UNION SELECT share_id FROM download_traces WHERE file_id IN (` + fileIDs + `)
+			UNION SELECT share_id FROM view_traces WHERE share_id IS NOT NULL AND file_id IN (` + fileIDs + `)`,
 		accounts: `SELECT owner_id FROM files WHERE id IN (` + fileIDs + `)
 			UNION SELECT u.id FROM users u JOIN audit_log a ON a.actor_id = u.id::text WHERE a.target_id IN (SELECT id::text FROM (` + fileIDs + `) f)`,
 	},

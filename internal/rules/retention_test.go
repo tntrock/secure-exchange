@@ -213,3 +213,16 @@ var testKeys = func() *sxcrypto.Keyring {
 	}
 	return k
 }()
+
+// An earlier version is on no share any more; it goes RetentionDays after it was replaced, not at once.
+func TestSweepRetentionEarlierVersions(t *testing.T) {
+	f, s, log := retSetup(t) // 7 days
+	cur, long, just := f.file(nil, false), f.file(nil, false), f.file(nil, false)
+	f.share(true, "-60 days", just) // it was also on a share that ended long ago
+	f.exec(`UPDATE files SET series_id = $1`, cur)
+	f.exec(`UPDATE files SET superseded_at = now() - interval '8 days' WHERE id = $1`, long)
+	f.exec(`UPDATE files SET superseded_at = now() - interval '1 day' WHERE id = $1`, just)
+	if n, err := s.SweepRetention(context.Background(), f.store, log); err != nil || n != 1 || !f.gone(long) || f.gone(just) || f.gone(cur) {
+		t.Fatal(n, err)
+	}
+}

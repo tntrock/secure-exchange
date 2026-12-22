@@ -158,10 +158,24 @@ Files that outside people (uploaders, vendors) send you are scanned for viruses 
 
 Files you upload yourself are not scanned and show no badge.
 
+### Uploading a new version
+
+When a file changes, there is no need to share it again:
+
+1. In "My files", click "Versions…" on the file and drop the new file there. Its name may differ.
+2. Once uploaded, it becomes the current version. Every share that is **not revoked** now serves it, and the links stay the same.
+
+- Recipients are not mailed. They see the new version the next time they load the page, and can no longer open the old one (except copies they downloaded).
+- On a view-only share, the new version can be viewed once its preview is ready (usually seconds to minutes). A file type that cannot be previewed is refused.
+- If the share asks recipients to agree to a text first, they must confirm once more.
+- Under "Versions…" you can download or delete earlier versions, or click "Make current" to go back. Earlier versions cannot be put on a new share.
+- Earlier versions count towards your storage. If the administrator set a retention period, an earlier version is deleted that many days after it was replaced.
+- If the replacement is refused, the file you uploaded stays in the list as a separate file.
+
 ### Downloading and deleting
 
 - Click "Download" to get the original file. Downloading your own files adds no marks.
-- Click "Delete" and confirm to delete a file. If the file is in a share, recipients can no longer see it (the share shows "(deleted)").
+- Click "Delete" and confirm to delete a file, together with its earlier versions if it has any. If the file is in a share, recipients can no longer see it (the share shows "(deleted)").
 
 ## 3. Creating a share
 

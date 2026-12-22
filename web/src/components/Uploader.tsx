@@ -13,7 +13,7 @@ const shouldRetry = (err: DetailedError) => {
   return (status < 400 || status >= 500 || [409, 423, 429].includes(status)) && (typeof navigator === "undefined" || navigator.onLine !== false);
 };
 
-function UploadItem({ file, endpoint, metadata, onDone, onError }: { file: File; endpoint: string; metadata?: Record<string, string>; onDone: () => void; onError?: OnError }) {
+function UploadItem({ file, endpoint, metadata, onDone, onError }: { file: File; endpoint: string; metadata?: Record<string, string>; onDone: (id: string) => void; onError?: OnError }) {
   const { t } = useTranslation();
   const [why, setWhy] = useState("");
   const up = useRef<Upload | null>(null);
@@ -39,7 +39,7 @@ function UploadItem({ file, endpoint, metadata, onDone, onError }: { file: File;
       onSuccess: () => {
         setPct(100);
         setStatus("done");
-        onDone();
+        onDone(u.url?.split("/").pop() ?? ""); // the finished file has the id of its upload
       },
       onError: (err) => {
         setStatus("failed");
@@ -98,7 +98,7 @@ function UploadItem({ file, endpoint, metadata, onDone, onError }: { file: File;
 }
 
 type Props = {
-  onDone: () => void;
+  onDone: (id: string) => void;
   endpoint?: string;
   accept?: string;
   check?: (f: File) => string | null; // i18n key when the file is rejected before upload

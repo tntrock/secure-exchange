@@ -126,6 +126,8 @@ func (s *server) routes() *http.ServeMux {
 	mux.Handle("DELETE /api/me/tokens/{id}", s.requireUser(s.deleteToken))
 	mux.Handle("GET /api/files", s.userOrToken(apitoken.FilesRead, s.listFiles))
 	mux.Handle("GET /api/files/{id}/content", s.userOrToken(apitoken.FilesRead, s.downloadFile))
+	mux.Handle("GET /api/files/{id}/versions", s.requireUser(s.listVersions))
+	mux.Handle("POST /api/files/{id}/replace", s.requireUser(s.replaceFile))
 	mux.Handle("DELETE /api/files/{id}", s.userOrToken(apitoken.FilesWrite, s.deleteFile))
 	mux.Handle("POST /api/shares", s.userOrToken(apitoken.SharesWrite, s.createShare))
 	mux.Handle("GET /api/shares", s.userOrToken(apitoken.SharesRead, s.listShares))

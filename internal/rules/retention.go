@@ -73,8 +73,10 @@ func (s *Service) SweepRetention(ctx context.Context, store blob.Store, log *aud
 }
 
 // eligible is the retention predicate on files f ($1 = days): shared or received through a request,
-// and every share and the request ended more than $1 days ago.
-const eligible = `(f.request_id IS NOT NULL OR EXISTS (SELECT 1 FROM share_files WHERE file_id = f.id))
+// and every share and the request ended more than $1 days ago. An earlier version counts as shared, and as ended
+// when it was replaced.
+const eligible = `(f.request_id IS NOT NULL OR f.superseded_at IS NOT NULL OR EXISTS (SELECT 1 FROM share_files WHERE file_id = f.id))
+	  AND (f.superseded_at IS NULL OR f.superseded_at < now() - make_interval(days => $1))
 	  AND NOT EXISTS (SELECT 1 FROM share_files sf JOIN shares sh ON sh.id = sf.share_id
 	        WHERE sf.file_id = f.id AND least(coalesce(sh.revoked_at, sh.expires_at), sh.expires_at) >= now() - make_interval(days => $1))
 	  AND (f.request_id IS NULL OR EXISTS (SELECT 1 FROM upload_requests q WHERE q.id = f.request_id

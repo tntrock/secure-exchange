@@ -625,6 +625,8 @@ When retention days is greater than 0, the system scans once an hour and deletes
 - the file was put into a share, or was received through an upload request;
 - and **all** shares and upload requests that reference it have ended (expired or revoked) for more than N days.
 
+An earlier version that was replaced by a new one is deleted N days after the replacement (if it came in through an upload request, also not before N days after the request ended).
+
 Files that were never shared, and files uploaded directly by vendors and never shared, are **not** cleaned up. Cleanup is written to the audit log as `file.retention_delete` (`actor_type` is `system`). Cleanup cannot be undone, so confirm your backups before lowering the retention days.
 
 Retention also applies to form responses: once a form has been closed or past its closing date for more than N days, the system deletes all its responses and attachments (except attachments saved to a staff member's "My files") and writes `form.retention_delete` to the audit log. Unsent drafts older than 24 hours are removed with their attachments every hour, whatever the retention setting.
@@ -793,7 +795,7 @@ Common event types:
 | Category | Events |
 |---|---|
 | Login | `auth.login.ok`, `auth.login.fail`, `auth.logout`, `auth.totp.enable` |
-| Files | `file.upload`, `file.download`, `file.view`, `file.delete`, `file.scan` |
+| Files | `file.upload`, `file.download`, `file.view`, `file.replace` (a new version, or back to an earlier one), `file.delete`, `file.scan` |
 | Shares | `share.create`, `share.update` (the changed settings and file IDs), `share.revoke`, `share.recipient.add`, `share.recipient.revoke`, `share.otp.request`, `share.otp.verify`, `share.ack` (agreed to the share's text) |
 | Upload requests | `request.create`, `request.revoke`, `request.otp.request`, `request.otp.verify` |
 | Forms | `form.create`, `form.update`, `form.copy`, `form.close`, `form.delete`, `form.otp.request`, `form.otp.verify`, `form.open` (a public form opened), `form.submit` (with the failing field name on a validation error, never the answers), `form.admin_view` (an administrator opened someone else's form), `form.response.view` (`detail.admin` is `true` for an administrator's view), `form.response.delete`, `form.file.save`, `form.export`, `form.retention_delete` |

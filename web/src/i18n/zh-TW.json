@@ -15,7 +15,7 @@
   },
   "files": {
     "title": "我的檔案", "empty": "尚無檔案", "name": "名稱", "size": "大小", "created": "上傳時間",
-    "sha256": "SHA-256", "download": "下載", "delete": "刪除", "confirmDelete": "確定刪除「{{name}}」？",
+    "sha256": "SHA-256", "download": "下載", "delete": "刪除", "confirmDeleteAll": "確定刪除「{{name}}」及其所有舊版？", "confirmDelete": "確定刪除「{{name}}」？",
     "settings": "雙因素驗證設定", "fromVendor": "廠商上傳：", "fromRequest": "上傳請求",
     "preview": { "label": "預覽", "pending": "處理中", "ready": "可預覽", "failed": "預覽失敗", "unsupported": "無法預覽", "too_large": "檔案過大無法預覽" }
   },
@@ -92,6 +92,7 @@
     }
   },
   "ack": {"title": "請先閱讀並確認", "check": "我已閱讀並同意", "recorded": "系統會記錄您的電子郵件、IP 與確認時間。", "continue": "確認並顯示檔案"},
+  "versions": {"open": "版本…", "title": "{{name}} 的版本", "intro": "在這裡上傳新版。所有分享此檔案的連結會改為提供新版，系統不會另外寄信通知收件人。舊版保留在這裡，並計入您的儲存空間。", "number": "第 {{version}} 版", "current": "目前版本", "restore": "設為目前版本", "close": "關閉", "done": "第 {{version}} 版已成為目前版本，套用到 {{shares}} 個分享。", "confirmRestore": "確定將第 {{version}} 版設回目前版本？現有連結會改為提供這一版。", "confirmDelete": "確定刪除第 {{version}} 版？", "error": {"generic": "檔案已上傳，但無法成為新版，已列為獨立的檔案。", "not_scanned": "此檔案未通過病毒掃描。", "not_previewable": "有僅線上檢視的分享包含此檔案，而新版無法預覽。新版已列為獨立的檔案。", "too_large": "新版會使某個分享超過大小上限。新版已列為獨立的檔案。", "unmarkable": "有分享要求下載加浮水印，而新版無法加上標記。新版已列為獨立的檔案。", "not_current": "這已不是目前版本，請重新載入頁面。"}},
   "share": {
     "ackAsk": "收件人須先閱讀並同意一段文字", "ackText": "須同意的內容", "ackDefault": "本次提供的檔案屬於機密資料。我僅會將其用於約定用途，未經書面同意不會轉交他人。", "ackedAt": "確認時間", "ackMissing": "尚未確認", "ackExport": "匯出確認紀錄（CSV）",
     "create": "建立分享", "selected": "已選 {{count}} 個", "title": "建立分享", "submit": "建立", "cancel": "取消",

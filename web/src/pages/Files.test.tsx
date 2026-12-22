@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import i18n from "../i18n";
 import Files from "./Files";
@@ -178,4 +178,33 @@ test("settings link is absent while /api/me is pending", async () => {
   expect(screen.queryByRole("link", { name: "Two-factor settings" })).toBeNull();
   release();
   expect(await screen.findByRole("link", { name: "Two-factor settings" })).toBeTruthy();
+});
+
+test("the versions panel lists versions and brings an earlier one back", async () => {
+  const f = vi.fn(async (u: string, i?: RequestInit) => {
+    if (u.endsWith("/replace")) return json(200, { version: 1, shares: 3 });
+    if (u.endsWith("/versions")) return json(200, [{ id: "f2", version: 2, name: "a2.pdf", size: 5, created_at: "2030-01-02T00:00:00Z", current: true }, { id: "f1", version: 1, name: "a1.pdf", size: 5, created_at: "2030-01-01T00:00:00Z", current: false }]);
+    if (i?.method === "DELETE") return new Response(null, { status: 204 });
+    return json(200, [{ ...file("f2", "a2.pdf", "ready"), version: 2, versions: 2 }]);
+  });
+  vi.stubGlobal("fetch", f);
+  vi.stubGlobal("confirm", vi.fn(() => true));
+  render(<MemoryRouter><Files /></MemoryRouter>);
+  expect(await screen.findByText("Version 2")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Versions…" }));
+  const row = (await screen.findByText("a1.pdf")).closest("tr")!;
+  fireEvent.click(within(row).getByRole("button", { name: "Make current" }));
+  expect(await screen.findByText("Version 1 is now current, in 3 shares.")).toBeTruthy();
+  expect(f).toHaveBeenCalledWith("/api/files/f2/replace", expect.objectContaining({ method: "POST", body: JSON.stringify({ with: "f1" }) }));
+});
+
+test("a refused new version is explained", async () => {
+  vi.stubGlobal("fetch", vi.fn(async (u: string) =>
+    u.endsWith("/replace") ? json(422, { error: "validation", field: "file", code: "not_previewable" })
+      : u.endsWith("/versions") ? json(200, [{ id: "f1", version: 1, name: "old.pdf", size: 5, created_at: "2030-01-01T00:00:00Z", current: false }]) : json(200, [file("f2", "a2.pdf", "ready")])));
+  vi.stubGlobal("confirm", vi.fn(() => true));
+  render(<MemoryRouter><Files /></MemoryRouter>);
+  fireEvent.click(await screen.findByRole("button", { name: "Versions…" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Make current" }));
+  expect((await screen.findByRole("alert")).textContent).toMatch(/cannot be previewed/);
 });

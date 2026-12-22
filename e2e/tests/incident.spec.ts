@@ -8,7 +8,7 @@ test("a leaked file: see who got it and revoke in one step", async ({ staff, adm
   await owner.page.getByRole("checkbox", { name }).check();
   await owner.page.getByRole("button", { name: /^Create share/ }).click();
   const dlg = owner.page.getByRole("dialog", { name: "Create share" });
-  await dlg.getByLabel(/^Recipients/).fill(recipient);
+  await dlg.getByLabel(/^Recipients \(/).fill(recipient);
   await dlg.getByLabel("Allow download").check();
   await dlg.getByRole("button", { name: "Create", exact: true }).click();
   await expect(owner.page).toHaveURL(/\/shares\/[^/]+$/);

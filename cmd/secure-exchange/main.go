@@ -158,6 +158,8 @@ func serve(ctx context.Context) error {
 	go auditLog.RunAnchor(ctx, time.Minute, alerts.AuditLost)
 	reports := report.New(pool, outbox, siteRules, strings.TrimRight(cfg.BaseURL, "/"))
 	go reports.Run(ctx, time.Hour)
+	spaces := workspace.New(pool, outbox, siteRules, strings.TrimRight(cfg.BaseURL, "/"))
+	go spaces.Run(ctx, time.Hour)
 	var outlookURL string
 	if cfg.OutlookAddIn {
 		outlookURL = strings.TrimRight(cfg.BaseURL, "/")
@@ -175,7 +177,7 @@ func serve(ctx context.Context) error {
 		Forms:          formsSvc,
 		Vendors:        vendor.NewService(pool, users, sessions, outbox, cfg.BaseURL, cfg.VendorCreation, siteRules),
 		Accounts:       account.New(pool, users, sessions, outbox, siteRules, cfg.BaseURL),
-		Workspaces:     workspace.New(pool, outbox, siteRules, strings.TrimRight(cfg.BaseURL, "/")),
+		Workspaces:     spaces,
 		Rules:          siteRules,
 		SyslogEnabled:  cfg.Syslog.Addr != "",
 		TrustedProxies: cfg.TrustedProxies, SessionTTL: cfg.SessionTTL, CodeDelay: 300 * time.Millisecond,

@@ -40,18 +40,20 @@ func (s *server) incidentLookup(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, rep)
 }
 
-// incidentContain revokes shares, takes one address off every share, and signs accounts out. Every step is
+// incidentContain revokes shares, ends shared spaces, takes one address off every share and out of every space, and
+// signs accounts out. Every step is
 // idempotent, so after an error the same request can be sent again. Unknown ids are skipped: gone is contained.
 func (s *server) incidentContain(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Shares   []uuid.UUID `json:"shares"`
 		Accounts []uuid.UUID `json:"accounts"`
+		Spaces   []uuid.UUID `json:"workspaces"`
 		Email    string      `json:"email"`
 	}
 	if !readJSON(w, r, &in) {
 		return
 	}
-	if len(in.Shares) > maxContain || len(in.Accounts) > maxContain {
+	if len(in.Shares) > maxContain || len(in.Accounts) > maxContain || len(in.Spaces) > maxContain {
 		writeJSON(w, http.StatusBadRequest, errBody("bad_request"))
 		return
 	}
@@ -74,6 +76,16 @@ func (s *server) incidentContain(w http.ResponseWriter, r *http.Request) {
 		}
 		s.record(r, s.shareEvent(u, audit.ActShareRevoke, id, map[string]any{"owner_id": sh.OwnerID, "admin": true, "incident": true}))
 	}
+	for _, id := range in.Spaces {
+		ended, err := s.Workspaces.AdminEnd(ctx, id)
+		if err != nil {
+			fail(err)
+			return
+		}
+		if ended {
+			s.recordSpace(r, id, audit.ActWorkspaceEnd, map[string]any{"admin": true, "incident": true})
+		}
+	}
 	if in.Email != "" {
 		ids, err := s.Shares.RevokeEmail(ctx, in.Email)
 		if err != nil {
@@ -82,6 +94,13 @@ func (s *server) incidentContain(w http.ResponseWriter, r *http.Request) {
 		}
 		for _, id := range ids {
 			s.record(r, s.shareEvent(u, audit.ActShareRecipientRevoke, id, map[string]any{"email": in.Email, "admin": true, "incident": true}))
+		}
+		if ids, err = s.Workspaces.RemoveEverywhere(ctx, in.Email); err != nil {
+			fail(err)
+			return
+		}
+		for _, id := range ids {
+			s.recordSpace(r, id, audit.ActWorkspaceMemberRemove, map[string]any{"email": in.Email, "admin": true, "incident": true})
 		}
 	}
 	for _, id := range in.Accounts {

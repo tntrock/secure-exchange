@@ -226,3 +226,33 @@ func TestSweepRetentionEarlierVersions(t *testing.T) {
 		t.Fatal(n, err)
 	}
 }
+
+func TestSweepRetentionSpaces(t *testing.T) {
+	f, s, log := retSetup(t)
+	space := func(end string, files ...uuid.UUID) uuid.UUID {
+		id := uuid.New()
+		f.exec(`INSERT INTO workspaces (id, name, owner_id, allow_download, watermark, expires_at) VALUES ($1, 'S', $2, false, false, now() + $3::interval)`, id, f.owner, end)
+		for _, x := range files {
+			f.exec(`UPDATE files SET workspace_id = $1 WHERE id = $2`, id, x)
+		}
+		return id
+	}
+	live, grace, over, oldVersion := f.file(nil, false), f.file(nil, false), f.file(nil, false), f.file(nil, false)
+	liveID := space("1 day", live, oldVersion)
+	graceID, overID := space("-36 days", grace), space("-38 days", over) // 30 days of reading, then 7 of retention
+	f.exec(`UPDATE files SET superseded_at = now() - interval '8 days' WHERE id = $1`, oldVersion)
+	if n, err := s.SweepRetention(context.Background(), f.store, log); err != nil || n != 2 {
+		t.Fatalf("%d %v", n, err)
+	}
+	for id, want := range map[uuid.UUID]bool{live: false, grace: false, over: true, oldVersion: true} {
+		if f.gone(id) != want {
+			t.Errorf("file %s: deleted want %v", id, want)
+		}
+	}
+	for id, want := range map[uuid.UUID]bool{liveID: false, graceID: false, overID: true} {
+		var closed bool
+		if err := f.pool.QueryRow(context.Background(), `SELECT closed_at IS NOT NULL FROM workspaces WHERE id = $1`, id).Scan(&closed); err != nil || closed != want {
+			t.Error(id, closed, err)
+		}
+	}
+}

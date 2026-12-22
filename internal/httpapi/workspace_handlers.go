@@ -168,6 +168,57 @@ func (s *server) endWorkspace(w http.ResponseWriter, r *http.Request, a *workspa
 	w.WriteHeader(http.StatusNoContent)
 }
 
+func (s *server) deleteWorkspace(w http.ResponseWriter, r *http.Request, a *workspace.Access) {
+	keys, err := s.Workspaces.Close(r.Context(), a)
+	if err != nil {
+		workspaceErr(w, err)
+		return
+	}
+	s.removeBlobs(r.Context(), keys)
+	for id := range keys {
+		s.recordSpaceFile(r, a, audit.ActDelete, id, map[string]any{})
+	}
+	s.recordSpace(r, a.ID, audit.ActWorkspaceDelete, map[string]any{"name": a.Name, "files": len(keys)})
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *server) setSpaceNotify(w http.ResponseWriter, r *http.Request, a *workspace.Access) {
+	var in struct{ On bool }
+	if !readJSON(w, r, &in) {
+		return
+	}
+	if err := s.Workspaces.SetNotify(r.Context(), a, in.On); err != nil {
+		workspaceErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *server) adminListWorkspaces(w http.ResponseWriter, r *http.Request) {
+	list, err := s.Workspaces.All(r.Context())
+	if err != nil {
+		workspaceErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, list)
+}
+
+func (s *server) adminEndWorkspace(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathUUID(w, r, "id")
+	if !ok {
+		return
+	}
+	ended, err := s.Workspaces.AdminEnd(r.Context(), id)
+	if err != nil {
+		workspaceErr(w, err)
+		return
+	}
+	if ended {
+		s.recordSpace(r, id, audit.ActWorkspaceEnd, map[string]any{"admin": true})
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func (s *server) setMember(w http.ResponseWriter, r *http.Request, a *workspace.Access) {
 	var in struct{ Email, Role string }
 	if !readJSON(w, r, &in) {

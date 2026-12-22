@@ -11,6 +11,7 @@ const share = (id: string, active: boolean) => ({
 const REPORT = {
   accounts: [{ id: "u1", email: "leak@x.com", role: "vendor", disabled: false, sessions: 1, tokens: 0 }, { id: "u2", email: "gone@x.com", role: "staff", disabled: true, sessions: 0, tokens: 0 }],
   files: [], shares: [share("s1", true), share("s2", false)], truncated: true,
+  workspaces: [{ id: "w1", name: "Bridge", owner_email: "own@x.com", active: true, members: ["own@x.com", "leak@x.com"], got: ["leak@x.com"] }, { id: "w2", name: "Old", owner_email: "own@x.com", active: false, members: [], got: [] }],
   events: [{ at: "2030-01-02T00:00:00Z", actor: "leak@x.com", ip: "1.2.3.4", action: "file.view", result: "ok", file: "s1.pdf" }],
 };
 const setup = (state: object | null = null, look = () => new Response(JSON.stringify(REPORT))) => {
@@ -33,16 +34,16 @@ test("looks up a file, then revokes only what is still active", async () => {
   expect(bodies(f, "/api/admin/incident")).toEqual([{ file: "s1.pdf" }]);
   expect((screen.getByRole("checkbox", { name: "s2.pdf" }) as HTMLInputElement).disabled).toBe(true);
   expect(screen.queryByRole("button", { name: /Remove only/ })).toBeNull(); // not a person
-  fireEvent.click(screen.getByRole("button", { name: "Select all 2 still active" }));
-  fireEvent.click(screen.getByRole("button", { name: /Revoke and sign out selected \(2\)/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Select all 3 still active" }));
+  fireEvent.click(screen.getByRole("button", { name: /Revoke and sign out selected \(3\)/ }));
   await screen.findByRole("status");
-  expect(bodies(f, "/api/admin/incident/contain")).toEqual([{ shares: ["s1"], accounts: ["u1"] }]);
+  expect(bodies(f, "/api/admin/incident/contain")).toEqual([{ shares: ["s1"], accounts: ["u1"], workspaces: ["w1"] }]);
   expect(bodies(f, "/api/admin/incident")).toHaveLength(2); // looked up again
 });
 
 test("opened from tracing: looks up at once and can remove just that person", async () => {
   const f = setup({ kind: "person", value: "leak@x.com" });
-  fireEvent.click(await screen.findByRole("button", { name: "Remove only this person (1 shares)" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Remove only this person (1 shares, 1 shared spaces)" }));
   await waitFor(() => expect(bodies(f, "/api/admin/incident/contain")).toEqual([{ email: "leak@x.com" }]));
 });
 

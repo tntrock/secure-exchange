@@ -26,3 +26,22 @@ func TestFormTemplatesKeepTitleOnOneLine(t *testing.T) {
 		t.Fatal(body)
 	}
 }
+
+func TestWorkspaceTemplates(t *testing.T) {
+	names := []string{"a.pdf", "b\r\nhttps://evil.example"}
+	_, body := WorkspaceDigest("Bridge\nBcc: x", names, 5, "https://sx/workspaces/1")
+	for _, want := range []string{"另有 3 個", "and 3 more", "\n- a.pdf\n- b  https://evil.example", "https://sx/workspaces/1"} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("missing %q in %s", want, body)
+		}
+	}
+	if strings.Contains(body, "\nBcc") {
+		t.Fatal(body)
+	}
+	if _, body = WorkspaceDigest("x", names, 2, "u"); strings.Contains(body, "more") {
+		t.Fatal(body)
+	}
+	if _, body = WorkspaceEnding("Bridge", "https://sx/workspaces/1", time.Date(2030, 1, 2, 3, 4, 0, 0, time.UTC)); !strings.Contains(body, "2030-01-02 03:04 UTC") {
+		t.Fatal(body)
+	}
+}

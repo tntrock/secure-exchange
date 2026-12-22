@@ -364,6 +364,27 @@ The creator and administrators can do the following to a vendor:
 - Any staff member can share files with any "Active" vendor (see [Creating a share](#3-creating-a-share)).
 - Vendors can upload files directly to **staff who have shared with them** or **the staff member who created their account**. Received files appear in your "My files" marked "Vendor upload: vendor email" and are virus-scanned.
 
+### Shared spaces: working on files with vendors
+
+For longer work together, a shared space saves sending shares back and forth: everyone in it sees the same files, and vendors can upload directly. Click "Shared spaces" at the top; if it is not there, your administrator has not enabled it.
+
+1. Click "New space" and enter a name, a description and when it **ends** (required; it can be extended later, up to the administrator's limit).
+2. Decide on "Viewers may download" and "Watermark for vendors and viewers".
+3. Under "People", enter the email address of a colleague or vendor and choose a role; they are told by mail. People from outside need a vendor account first.
+
+| Role | What they can do |
+|---|---|
+| Manager | Add and remove people, change settings, end the space, delete any file. Staff only. |
+| Member | View, download, upload and tag files, and delete what they uploaded. |
+| Viewer | View only; downloads depend on the space's settings. |
+
+- **Uploading:** every file is virus-scanned before others can open it. "Copy one of my files…" puts a copy in the space; the two are independent afterwards. Files count towards the quota of the person who created the space.
+- **Updating a file:** click "Versions…" on the file and upload the new one; earlier versions are kept. If you uploaded a file with the same name, click "Make it a new version".
+- **Finding files:** search by name, uploader or tag, and sort the list.
+- **Mail:** when others add files you get one summary a day at most; untick it on the space's page.
+- **Who sees what:** everyone in the space sees all files and each other's names and companies; vendors do not see other people's email addresses. If one vendor must not see something, open a separate space.
+- **The end:** managers are reminded 7 days before. Vendors then lose access at once and staff can read it for another 30 days. A manager can bring it back with a later end date under "Settings", or delete the whole space.
+
 ## 7. Forms: surveys for outsiders
 
 Forms let you collect answers from people outside the company, such as vendor questionnaires or satisfaction surveys. Responses go straight into the system, encrypted, without passing through email or a third-party form service.
@@ -479,6 +500,10 @@ After you sign in you land on "Shared with me", which lists everything shared wi
 3. After choosing a recipient, drag files into the upload area. Uploads can be paused and resumed.
    - You may see "This file type is not allowed", "File is too large" or "The recipient's storage is full", for the same reasons as in the common messages under [Uploading files for an upload request](#9-uploading-files-for-an-upload-request).
 4. "Your uploads" lists the files you have sent and their recipients. Uploaded files are virus-scanned.
+
+### Shared spaces (vendors)
+
+When staff add you to a shared space, "Shared spaces" appears at the top. Everyone in a space works on the same files: you can view them, download or upload depending on your role, and delete what you uploaded. Other members see your name and company, not your email address; files you open or download may carry a watermark with your email. Once the space has ended you can no longer open it, so deal with files you need before then.
 
 ### Account expiry or deactivation
 

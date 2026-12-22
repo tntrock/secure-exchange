@@ -32,6 +32,7 @@ import Fill from "./pages/form/Fill";
 import Alerts from "./pages/admin/Alerts";
 import AllForms from "./pages/admin/AllForms";
 import Spaces from "./pages/spaces/Spaces";
+import AllSpaces from "./pages/admin/AllSpaces";
 import Space from "./pages/spaces/Space";
 import Access from "./pages/recipient/Access";
 import "./style.css";
@@ -66,6 +67,7 @@ createRoot(document.getElementById("root")!).render(
         <Route path="/admin/incident" element={<Private roles={["admin"]}><Incident /></Private>} />
         <Route path="/admin/rules" element={<Private roles={["admin"]}><RulesPage /></Private>} />
         <Route path="/admin/users" element={<Private roles={["admin"]}><Users /></Private>} />
+        <Route path="/admin/workspaces" element={<Private roles={["admin"]}><AllSpaces /></Private>} />
         <Route path="/admin/shares" element={<Private roles={["admin"]}><AllShares /></Private>} />
         <Route path="/admin/shares/:id" element={<Private roles={["admin"]}><ShareDetail admin /></Private>} />
         <Route path="/admin/requests/:id" element={<Private roles={["admin"]}><RequestDetail admin /></Private>} />

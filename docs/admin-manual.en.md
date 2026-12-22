@@ -271,7 +271,7 @@ The initial administrator is still created by the `SX_INIT_ADMIN_*` environment 
 1. On the "Users" page, **disable** the person who left. The shares, upload requests and forms they created stop working at once.
 2. Click "Hand over…" on their row, check the numbers, choose the new owner (an active staff member or administrator) and click "Hand over".
 
-What moves: files that are not deleted, shares, upload requests, forms (with their responses) and the vendor accounts they created. Afterwards:
+What moves: files that are not deleted, shares, upload requests, forms (with their responses), the vendor accounts they created and the shared spaces they own. Afterwards:
 
 - Links and recipients stay the same. **Shares, upload requests and forms that are neither expired nor revoked start working again**, and their notices go to the new owner. Revoke or close what should stay off under "All shares" and "All forms" before handing over.
 - The new owner can open and download the files, and is told by mail.
@@ -520,6 +520,7 @@ First verify the person's identity, then go to the "Users" page and click "Reset
 
 - They only see content shared with them that has not expired or been revoked. View-count limits, IP restrictions, watermark rules and one-time shares work as for other shares, and the watermark shows the vendor's email.
 - They can only upload to **staff who have shared with them** or **the staff member who created their account**, and cannot see the full staff list. Files uploaded by vendors are always virus-scanned.
+- In a [shared space](#shared-spaces) they were invited to, they see its files and the names and companies of the other members, but not their email addresses.
 
 ## 7. Mandatory rules
 
@@ -578,7 +579,27 @@ Administrators can set site-wide rules in the web UI that are enforced on all st
 
 Form attachments are also bound by the "External uploads" extension and size limits, the "Allowed networks for external users" list and the storage quota (charged to the form owner), and are virus-scanned.
 
+**Shared spaces**
+
+| Setting | Description |
+|---|---|
+| Who may open shared spaces | "All staff" (default), "Administrators" or "Nobody". A change does not affect spaces that already exist. |
+| Longest life of a shared space (days) | 1 to 1825, default 365. When a space is created or extended, its end cannot be further away than this from that moment. |
+
 Field limits: at most 200 domains each, 200 extensions and 100 networks. Domains and extensions are lowercased and de-duplicated automatically; extensions may contain only letters and digits. If the format is wrong, the page shows an error next to the field and the whole rule set is not saved.
+
+### Shared spaces
+
+A place where staff and vendors work on the same files for as long as a project lasts; the [user manual](user-manual.en.md#shared-spaces-working-on-files-with-vendors) explains how to use one. For administrators:
+
+- People from outside need a **vendor account** to be added. A space holds at most 200 people. Staff can be managers, members or viewers; vendors only members or viewers.
+- The site rules hold for vendors here too: download ban, forced watermark, email domains, allowed external networks, and size and type of external uploads. Whatever **anyone** uploads to a space must pass the virus scan before others can get it.
+- Vendors and viewers see files with a watermark if the space is set that way. Staff members get files as they are, but what they download still carries an invisible mark that "Leak tracing" leads back to them.
+- The files count towards the storage quota of the space's **owner**.
+- When a space ends, vendors lose access at once and staff can read it for another 30 days. Managers can extend it, or delete the whole space.
+- With a retention period set, files are deleted that many days after those 30 days. With retention at 0 they stay until a manager deletes the space.
+- "All shared spaces" at the top lists every space with its owner, number of people, files and size, and lets you end one. As long as an administrator is **not** a member, they do not see file names or contents.
+- The mail about new files comes at most once a day per person, and each member turns it on or off on the space's page. Managers are reminded 7 days before a space ends.
 
 ### API tokens
 
@@ -626,6 +647,8 @@ When retention days is greater than 0, the system scans once an hour and deletes
 - and **all** shares and upload requests that reference it have ended (expired or revoked) for more than N days.
 
 An earlier version that was replaced by a new one is deleted N days after the replacement (if it came in through an upload request, also not before N days after the request ended).
+
+Files in a shared space are deleted N days after the 30 days that follow its end.
 
 Files that were never shared, and files uploaded directly by vendors and never shared, are **not** cleaned up. Cleanup is written to the audit log as `file.retention_delete` (`actor_type` is `system`). Cleanup cannot be undone, so confirm your backups before lowering the retention days.
 
@@ -676,14 +699,14 @@ Once you know the person, file or IP address, click "Incident response" at the t
 
 | Look up | Enter | Lists |
 |---|---|---|
-| Person | A full email address (staff, vendor or external recipient) | Every share they own or received, their account, their activity |
-| File | Part of the name (at least 3 characters), the file ID or the SHA-256 | Shares with that file, who got it, who viewed or downloaded it, accounts involved |
-| IP address | One address | Accounts that signed in from it, shares opened from it, all activity |
+| Person | A full email address (staff, vendor or external recipient) | Every share they own or received, shared spaces they are in or opened files of, their account, their activity |
+| File | Part of the name (at least 3 characters), the file ID or the SHA-256 | Shares and the shared space with that file, who got it, who viewed or downloaded it, accounts involved |
+| IP address | One address | Accounts that signed in from it, shares and shared spaces opened from it, all activity |
 
 Then do one of two things:
 
-- **Revoke and sign out selected**: use "Select all still active" or tick items one by one. Shares are revoked (**all** their recipients lose access, and this cannot be undone); accounts are signed out everywhere and their API tokens deleted.
-- **Remove only this person** (when looking up a person): takes that address off every share; other recipients keep access.
+- **Revoke and sign out selected**: use "Select all still active" or tick items one by one. Shares are revoked (**all** their recipients lose access, and this cannot be undone); shared spaces end at once (a manager can extend them later); accounts are signed out everywhere and their API tokens deleted.
+- **Remove only this person** (when looking up a person): takes that address off every share and out of every shared space; everyone else keeps access. Spaces the person owns are left alone; end those if needed.
 
 Note:
 
@@ -693,7 +716,7 @@ Note:
 - Each list shows at most the newest 200 entries, and the page says when there are more; use the audit log export for everything.
 - Files already downloaded cannot be recalled; revoking only stops further access.
 
-Lookups are logged as `incident.lookup` (with what was looked up); the actions as `share.revoke`, `share.recipient.revoke` and `user.signout`, with `"incident": true` in the detail.
+Lookups are logged as `incident.lookup` (with what was looked up); the actions as `share.revoke`, `share.recipient.revoke`, `workspace.end`, `workspace.member_remove` and `user.signout`, with `"incident": true` in the detail.
 
 ## 9. Virus scanning (ClamAV)
 
@@ -803,6 +826,7 @@ Common event types:
 | Alerts | `alert.raise` (the system found something), `alert.ack` (an administrator dealt with it) |
 | API tokens | `token.create`, `token.delete`; any other action made with a token carries its ID in `detail.api_token` |
 | Vendors | `vendor.create`, `vendor.approve`, `vendor.reject`, `vendor.disable`, `vendor.enable`, `vendor.expiry`, `vendor.reinvite`, `vendor.activate` |
+| Shared spaces | `workspace.create`, `workspace.update`, `workspace.end`, `workspace.delete`, `workspace.member` (added, or role changed), `workspace.member_remove`. What happens to files in a space is still logged as `file.*`, with the `workspace_id` in the detail. |
 | Tracing and audit | `trace.lookup`, `incident.lookup`, `audit.export`, `audit.verify` |
 | Mandatory rules | `rules.update` (includes the rules before and after), `file.retention_delete` (automatic cleanup, `actor_type` is `system`) |
 
@@ -831,10 +855,11 @@ Mailed to every active administrator on the 1st of each month (UTC), about the m
 
 - New shares, recipients, views and downloads, and files and form responses from outside, next to the figures of the month before that.
 - Vendor accounts that expire within 30 days.
+- How many shared spaces are in use, and those that end within 30 days.
 - Active shares nobody opened for 14 days or more; consider revoking them early.
 - Storage used over the last six months and how it changed. This adds up file sizes; it leaves out previews, the database and encryption overhead, and says nothing about free disk space.
 
-It can be turned off on the "Rules" page, where "Mail me this month's figures so far" also sends you one at once. The mail contains email addresses of vendors and staff, but no file names. After an upgrade the first report comes on the 1st of next month; if the service was down that day, the latest month is sent once it is back.
+It can be turned off on the "Rules" page, where "Mail me this month's figures so far" also sends you one at once. The mail contains email addresses of vendors and staff and names of shared spaces, but no file names. After an upgrade the first report comes on the 1st of next month; if the service was down that day, the latest month is sent once it is back.
 
 ### 11.1 Forwarding to a SIEM (syslog)
 

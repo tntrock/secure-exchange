@@ -78,7 +78,7 @@ func (s *Service) CanReplace(ctx context.Context, a *Access, next uuid.UUID) (ok
 // Delete marks a file deleted, with a current version all earlier ones, and returns the storage keys to remove.
 // Members delete only what they uploaded themselves, every version of it.
 func (s *Service) Delete(ctx context.Context, a *Access, id uuid.UUID) (map[uuid.UUID]string, error) {
-	if !a.CanWrite() {
+	if !a.CanWrite() && !a.CanManage() { // managers tidy up an ended space too
 		return nil, ErrForbidden
 	}
 	tx, err := s.pool.Begin(ctx)

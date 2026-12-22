@@ -36,6 +36,12 @@ type Vendor struct {
 	ExpiresAt time.Time
 }
 
+// Space is a shared space that ends within expireDays.
+type Space struct {
+	Name, Owner string
+	ExpiresAt   time.Time
+}
+
 type Stale struct {
 	Owner               string
 	Files               int64
@@ -50,6 +56,8 @@ type Storage struct {
 type Report struct {
 	This, Before Month
 	Active       int64 // live shares now
+	Spaces       int64 // shared spaces in use now
+	Ending       []Space
 	Expiring     []Vendor
 	Stale        []Stale
 	Storage      []Storage // oldest first; the last one is the end of the month reported on
@@ -155,7 +163,18 @@ func (s *Service) build(ctx context.Context, tx pgx.Tx, month time.Time) (*Repor
 	if err = tx.QueryRow(ctx, `SELECT count(*) FROM shares s JOIN users o ON o.id = s.owner_id WHERE `+live, now).Scan(&r.Active); err != nil {
 		return nil, err
 	}
-	rows, err := tx.Query(ctx, `SELECT email, expires_at FROM users WHERE role = 'vendor' AND approval = 'approved' AND NOT disabled
+	if err = tx.QueryRow(ctx, `SELECT count(*) FROM workspaces WHERE closed_at IS NULL AND expires_at > $1`, now).Scan(&r.Spaces); err != nil {
+		return nil, err
+	}
+	rows, err := tx.Query(ctx, `SELECT w.name, o.email, w.expires_at FROM workspaces w JOIN users o ON o.id = w.owner_id
+		WHERE w.closed_at IS NULL AND w.expires_at > $1 AND w.expires_at <= $2 ORDER BY w.expires_at, w.name`, now, now.AddDate(0, 0, expireDays))
+	if err != nil {
+		return nil, err
+	}
+	if r.Ending, err = pgx.CollectRows(rows, pgx.RowToStructByPos[Space]); err != nil {
+		return nil, err
+	}
+	rows, err = tx.Query(ctx, `SELECT email, expires_at FROM users WHERE role = 'vendor' AND approval = 'approved' AND NOT disabled
 		AND expires_at > $1 AND expires_at <= $2 ORDER BY expires_at, email`, now, now.AddDate(0, 0, expireDays))
 	if err != nil {
 		return nil, err
@@ -194,8 +213,10 @@ func sum(ctx context.Context, tx pgx.Tx, month time.Time) (Month, error) {
 		(SELECT count(*) FROM share_recipients WHERE `+during("created_at")+`),
 		(SELECT count(*) FROM audit_log WHERE `+during("at")+` AND action = 'file.view' AND result = 'ok' AND actor_type IN ('recipient','vendor')),
 		(SELECT count(*) FROM audit_log WHERE `+during("at")+` AND action = 'file.download' AND result = 'ok' AND actor_type IN ('recipient','vendor')),
-		(SELECT count(*) FROM files WHERE `+during("created_at")+` AND (uploader_id IS NOT NULL OR vendor_id IS NOT NULL OR form_response_id IS NOT NULL)),
-		(SELECT COALESCE(sum(size), 0)::bigint FROM files WHERE `+during("created_at")+` AND (uploader_id IS NOT NULL OR vendor_id IS NOT NULL OR form_response_id IS NOT NULL)),
+		(SELECT count(*) FROM files WHERE `+during("created_at")+` AND (uploader_id IS NOT NULL OR vendor_id IS NOT NULL OR form_response_id IS NOT NULL
+			OR uploaded_by IN (SELECT id FROM users WHERE role = 'vendor'))),
+		(SELECT COALESCE(sum(size), 0)::bigint FROM files WHERE `+during("created_at")+` AND (uploader_id IS NOT NULL OR vendor_id IS NOT NULL OR form_response_id IS NOT NULL
+			OR uploaded_by IN (SELECT id FROM users WHERE role = 'vendor'))),
 		(SELECT count(*) FROM audit_log WHERE `+during("at")+` AND action = 'form.submit' AND result = 'ok')`, month, month.AddDate(0, 1, 0)).
 		Scan(&m.Shares, &m.Recipients, &m.Views, &m.Downloads, &m.Uploads, &m.UploadBytes, &m.Forms)
 	return m, err
@@ -241,6 +262,11 @@ func (r *Report) text() (zh, en string) {
 		line("  %s  %s", "  %s  %s", day(v.ExpiresAt), v.Email)
 	}
 	more(len(r.Expiring))
+	line("\n【專案空間】使用中 %d 個，%d 天內結束 %d 個", "\n[Shared spaces] %d in use, ending within %d days: %d", r.Spaces, expireDays, len(r.Ending))
+	for _, v := range r.Ending[:min(len(r.Ending), maxLines)] {
+		line("  %s  %s（%s）", "  %s  %s (%s)", day(v.ExpiresAt), v.Name, v.Owner)
+	}
+	more(len(r.Ending))
 	line("\n【%d 天以上沒有人開啟、仍有效的分享】%d 個", "\n[Active shares nobody opened for %d days or more] %d", staleDays, len(r.Stale))
 	for _, v := range r.Stale[:min(len(r.Stale), maxLines)] {
 		if v.LastUsed.Equal(v.CreatedAt) {

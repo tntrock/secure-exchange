@@ -58,8 +58,11 @@ func newEnv(t *testing.T, clamd string) *env {
 	if _, err := pool.Exec(ctx, `INSERT INTO request_uploaders (id, request_id, email) VALUES ($1,$2,'vendor@example.org')`, e.upl, e.reqID); err != nil {
 		t.Fatal(err)
 	}
+	if err := audit.New(pool, keys).Init(ctx); err != nil { // the app does this before the worker starts
+		t.Fatal(err)
+	}
 	wp := testdb.Worker(t, pool) // the restricted role, as in production
-	e.w = &Worker{Pool: wp, Store: store, Keys: keys, Outbox: mail.NewOutbox(wp, keys, nil), Audit: audit.New(wp),
+	e.w = &Worker{Pool: wp, Store: store, Keys: keys, Outbox: mail.NewOutbox(wp, keys, nil), Audit: audit.New(wp, keys),
 		Cfg: config.ScanConfig{ClamdAddr: clamd, MaxBytes: 1 << 20}, BaseURL: "https://sx.example"}
 	return e
 }

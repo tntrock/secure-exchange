@@ -82,6 +82,11 @@ func serve(ctx context.Context) error {
 		return err
 	}
 	defer pool.Close()
+	auditLog := audit.New(pool, keys)
+	auditLog.AnchorFile = filepath.Join(cfg.StagingDir, "audit-anchor.json")
+	if err := auditLog.Init(ctx); err != nil { // before the worker may log in: its role cannot create the key
+		return err
+	}
 	if cfg.WorkerDBPassword != "" {
 		if err := db.GrantWorker(ctx, pool, cfg.WorkerDBPassword); err != nil {
 			return err
@@ -105,7 +110,6 @@ func serve(ctx context.Context) error {
 			slog.Info("preview backfill", "files", n)
 		}
 	}()
-	auditLog := audit.New(pool)
 	outbox := mail.NewOutbox(pool, keys, mail.NewSMTP(cfg.SMTP))
 	go outbox.Run(ctx)
 	go upload.RunJanitor(ctx, pool, store, cfg.StagingDir, 24*time.Hour)
@@ -143,6 +147,7 @@ func serve(ctx context.Context) error {
 	}
 	alerts := alert.New(pool, outbox, siteRules, auditLog, strings.TrimRight(cfg.BaseURL, "/"))
 	go alerts.Run(ctx, time.Minute)
+	go auditLog.RunAnchor(ctx, time.Minute, alerts.AuditLost)
 	handler := httpapi.NewServer(httpapi.Deps{
 		LDAP: dir, Version: version,
 		OIDC: oidcp, OIDCLabel: cfg.OIDC.ButtonText,
@@ -215,7 +220,7 @@ func worker(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	go (&scan.Worker{Pool: pool, Store: store, Keys: keys, Outbox: mail.NewOutbox(pool, keys, nil), Audit: audit.New(pool),
+	go (&scan.Worker{Pool: pool, Store: store, Keys: keys, Outbox: mail.NewOutbox(pool, keys, nil), Audit: audit.New(pool, keys),
 		Cfg: cfg.Scan, BaseURL: cfg.BaseURL}).Run(ctx)
 	slog.Info("preview worker started", "tmp", cfg.WorkerTmp)
 	(&preview.Worker{Pool: pool, Store: store, Keys: keys, Cfg: cfg.Preview, Sandbox: preview.Sandbox{Root: cfg.WorkerTmp}}).Run(ctx)
@@ -241,7 +246,7 @@ func rotateKeys(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if err := audit.New(pool).Append(ctx, audit.Event{
+	if err := audit.New(pool, keys).Append(ctx, audit.Event{
 		ActorType: "system", ActorID: "rotate-keys", Action: audit.ActKeyRotate,
 		TargetType: "keyring", TargetID: fmt.Sprint(keys.ActiveID()), Result: "ok",
 		Detail: map[string]any{"count": n, "active_key_id": keys.ActiveID()},

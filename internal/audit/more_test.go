@@ -10,7 +10,7 @@ import (
 
 func TestListFilters(t *testing.T) {
 	pool := testdb.New(t)
-	l := New(pool)
+	l := New(pool, testKeys)
 	ctx := context.Background()
 	before := time.Now().Add(-time.Second)
 	for i := 0; i < 3; i++ {
@@ -48,7 +48,7 @@ func TestListFilters(t *testing.T) {
 
 func TestAppendErrors(t *testing.T) {
 	pool := testdb.New(t)
-	l := New(pool)
+	l := New(pool, testKeys)
 	e := ev(0)
 	e.Detail = map[string]any{"bad": make(chan int)}
 	if err := l.Append(context.Background(), e); err == nil {
@@ -64,7 +64,7 @@ func TestAppendErrors(t *testing.T) {
 	if err := l.Append(ctx, ev(0)); err == nil {
 		t.Fatal("Append on a canceled context succeeded")
 	}
-	if _, _, err := l.Verify(ctx); err == nil {
+	if _, err := l.Verify(ctx); err == nil {
 		t.Fatal("Verify on a canceled context succeeded")
 	}
 	if _, _, err := l.List(ctx, Filter{}); err == nil {
@@ -78,13 +78,13 @@ func TestAppendErrors(t *testing.T) {
 // A row whose detail is not a JSON object (written outside Append) is reported, not skipped.
 func TestNonObjectDetailIsAnError(t *testing.T) {
 	pool := testdb.New(t)
-	l := New(pool)
+	l := New(pool, testKeys)
 	ctx := context.Background()
-	if _, err := pool.Exec(ctx, `INSERT INTO audit_log (at, actor_type, actor_id, ip, user_agent, action, target_type, target_id, result, detail, prev_hash, hash)
-		VALUES (now(), 'user', 'u1', '', '', 'x', '', '', 'ok', '[1]', '\x00', '\x01')`); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO audit_log (at, actor_type, actor_id, ip, user_agent, action, target_type, target_id, result, detail, prev_hash, hash, v)
+		VALUES (now(), 'user', 'u1', '', '', 'x', '', '', 'ok', '[1]', '\x00', '\x01', 2)`); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := l.Verify(ctx); err == nil {
+	if _, err := l.Verify(ctx); err == nil {
 		t.Fatal("Verify accepted a non-object detail")
 	}
 	if _, _, err := l.List(ctx, Filter{}); err == nil {

@@ -31,7 +31,8 @@ var workerGrants = []string{
 	`SELECT (id, email) ON {s}.request_uploaders, {s}.form_respondents`,
 	`SELECT (id, form_id, respondent_id) ON {s}.form_responses`,
 	`INSERT (id, to_addr, body_sealed) ON {s}.mail_outbox`,
-	`SELECT (id, hash), INSERT (at, actor_type, actor_id, ip, user_agent, action, target_type, target_id, result, detail, prev_hash, hash) ON {s}.audit_log`,
+	`SELECT (id, hash), INSERT (at, actor_type, actor_id, ip, user_agent, action, target_type, target_id, result, detail, prev_hash, hash, v) ON {s}.audit_log`,
+	`SELECT ON {s}.audit_key`,
 	`USAGE ON SEQUENCE {s}.audit_log_id_seq`,
 }
 

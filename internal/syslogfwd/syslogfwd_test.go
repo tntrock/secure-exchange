@@ -8,6 +8,7 @@ import (
 	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"encoding/pem"
@@ -26,6 +27,7 @@ import (
 	"github.com/tntrock/secure-exchange/internal/audit"
 	"github.com/tntrock/secure-exchange/internal/config"
 	"github.com/tntrock/secure-exchange/internal/db/testdb"
+	"github.com/tntrock/secure-exchange/internal/sxcrypto"
 )
 
 type msg struct {
@@ -48,7 +50,7 @@ func parseMsg(t *testing.T, b []byte) msg {
 
 func appendRows(t *testing.T, pool *pgxpool.Pool, n int) {
 	t.Helper()
-	l := audit.New(pool)
+	l := audit.New(pool, testKeys)
 	for i := range n {
 		if err := l.Append(context.Background(), audit.Event{ActorType: "user", ActorID: "u", Action: audit.ActLoginOK,
 			Result: "ok", Detail: map[string]any{"i": i}}); err != nil {
@@ -535,3 +537,11 @@ func TestAliveFalseOnClosedEOFAndData(t *testing.T) {
 		t.Fatal("unexpected data should not be alive")
 	}
 }
+
+var testKeys = func() *sxcrypto.Keyring {
+	k, err := sxcrypto.ParseKeyring("1:"+base64.StdEncoding.EncodeToString(make([]byte, 32)), 1)
+	if err != nil {
+		panic(err)
+	}
+	return k
+}()

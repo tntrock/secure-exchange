@@ -22,7 +22,7 @@ func seed(t *testing.T, l *Log, evs ...Event) {
 
 func TestListFilterAndPaging(t *testing.T) {
 	ctx := context.Background()
-	l := New(testdb.New(t))
+	l := New(testdb.New(t), testKeys)
 	const S = "share-1"
 	mk := func(act string, detail map[string]any) Event {
 		return Event{ActorType: "user", ActorID: "u1", Action: act, TargetType: "share", TargetID: S, Result: "ok", Detail: detail}
@@ -57,7 +57,7 @@ func TestListFilterAndPaging(t *testing.T) {
 func TestListActorLabel(t *testing.T) {
 	ctx := context.Background()
 	pool := testdb.New(t)
-	l := New(pool)
+	l := New(pool, testKeys)
 	id := uuid.New()
 	if _, err := pool.Exec(ctx, `INSERT INTO users (id,email,role) VALUES ($1,'a@x.test','staff')`, id); err != nil {
 		t.Fatal(err)
@@ -73,7 +73,7 @@ func TestListActorLabel(t *testing.T) {
 
 func TestEachAscendingIgnoresPaging(t *testing.T) {
 	ctx := context.Background()
-	l := New(testdb.New(t))
+	l := New(testdb.New(t), testKeys)
 	seed(t, l, ev(1), ev(2), ev(3))
 	var ids []int64
 	err := l.Each(ctx, Filter{BeforeID: 2, Limit: 1}, func(e Entry) error { ids = append(ids, e.ID); return nil })
@@ -85,10 +85,10 @@ func TestEachAscendingIgnoresPaging(t *testing.T) {
 func TestVerifyCountsAndFindsTamper(t *testing.T) {
 	ctx := context.Background()
 	pool := testdb.New(t)
-	l := New(pool)
+	l := New(pool, testKeys)
 	seed(t, l, ev(1), ev(2), ev(3))
-	if n, bad, err := l.Verify(ctx); err != nil || n != 3 || bad != 0 {
-		t.Fatalf("n=%d bad=%d %v", n, bad, err)
+	if rep, err := l.Verify(ctx); err != nil || rep != (Report{Checked: 3}) {
+		t.Fatalf("%+v %v", rep, err)
 	}
 	var id int64
 	if err := pool.QueryRow(ctx, `SELECT id FROM audit_log ORDER BY id OFFSET 1 LIMIT 1`).Scan(&id); err != nil {
@@ -100,15 +100,15 @@ func TestVerifyCountsAndFindsTamper(t *testing.T) {
 	if _, err := pool.Exec(ctx, `UPDATE audit_log SET result='x' WHERE id=$1`, id); err != nil {
 		t.Fatal(err)
 	}
-	if _, bad, err := l.Verify(ctx); err != nil || bad != id {
-		t.Fatalf("bad=%d want %d err=%v", bad, id, err)
+	if rep, err := l.Verify(ctx); err != nil || rep.BadID != id {
+		t.Fatalf("bad=%d want %d err=%v", rep.BadID, id, err)
 	}
 }
 
 func TestAfter(t *testing.T) {
 	ctx := context.Background()
 	pool := testdb.New(t)
-	l := New(pool)
+	l := New(pool, testKeys)
 	seed(t, l, ev(1), ev(2), ev(3))
 	all, _, _ := l.List(ctx, Filter{})
 	first := all[2].ID
@@ -121,7 +121,7 @@ func TestAfter(t *testing.T) {
 func TestEachErrors(t *testing.T) {
 	ctx := context.Background()
 	pool := testdb.New(t)
-	l := New(pool)
+	l := New(pool, testKeys)
 	seed(t, l, ev(1), ev(2))
 	boom := errors.New("boom")
 	if err := l.Each(ctx, Filter{}, func(Entry) error { return boom }); !errors.Is(err, boom) {

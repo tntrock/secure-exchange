@@ -32,7 +32,7 @@
     "title": "稽核紀錄", "since": "起始時間", "until": "結束時間", "actor": "操作者", "action": "動作", "target": "對象", "filter": "篩選",
     "time": "時間", "ip": "IP", "result": "結果", "detail": "詳細資料", "empty": "沒有紀錄", "prev": "上一頁", "next": "下一頁",
     "export": "匯出 CSV", "verify": "驗證雜湊鏈", "verifyOk": "已驗證 {{n}} 筆，雜湊鏈完整",
-    "verifyBad": "雜湊鏈在第 {{id}} 筆紀錄中斷", "shareTitle": "操作歷程",
+    "verifyBad": "雜湊鏈在第 {{id}} 筆紀錄中斷", "verifyLost": "第 #{{id}} 筆是先前已知的紀錄，現在遺失或被更改；可能有紀錄被刪除或替換。", "shareTitle": "操作歷程",
     "fwdAlert": "syslog 轉送已失敗超過 15 分鐘，稽核紀錄暫存於資料庫，恢復後會自動補送"
   },
   "settings": {
@@ -41,7 +41,7 @@
     "tokens": "API token", "virusNote": "病毒警示一律會寄出，無法關閉。", "save": "儲存", "saved": "已儲存。", "totp": "雙因素驗證"
   },
   "tokens": {"title": "API token", "back": "返回設定", "intro": "token 可以讓程式或 sxcli 命令列工具以您的身分操作，範圍僅限您勾選的權限。請像密碼一樣保管。", "once": "請立即複製這個 token，之後不會再顯示。", "secret": "新的 token", "copy": "複製", "hide": "完成", "off": "管理員尚未開放 API token。", "name": "名稱", "nameHint": "用途，例如：每晚備份", "scopes": "權限", "days": "有效天數（最多 {{max}} 天）", "create": "建立 token", "expires": "到期", "expired": "（已過期）", "lastUsed": "最後使用", "delete": "刪除", "confirmDelete": "確定刪除 token「{{name}}」？使用它的程式會立即失效。", "scope": {"files_read": "列出與下載我的檔案", "files_write": "上傳與刪除我的檔案", "shares_read": "查看我的分享", "shares_write": "建立、修改與撤銷分享", "requests_read": "查看我的上傳請求", "requests_write": "建立與撤銷上傳請求", "forms_read": "查看我的表單與匯出回覆"}, "error": {"tokens_off": "管理員尚未開放 API token。", "too_many_tokens": "您已有 20 個 token，請先刪除一個", "name": {"required": "請輸入名稱", "too_long": "名稱過長", "invalid": "名稱含有不允許的字元"}, "days": {"out_of_range": "天數超出範圍"}}},
-  "alerts": {"title": "異常警示", "intro": "系統在稽核紀錄中發現的異常活動，也會寄信通知管理員。門檻可調整於", "showAll": "一併顯示已處理的", "empty": "目前沒有需要處理的項目", "when": "最後發生", "what": "情況", "who": "對象", "ack": "標為已處理", "ackedBy": "已由 {{who}} 處理", "kind": {"many_files": "一小時內存取 {{n}} 個不同的檔案", "logins_account": "此帳號一小時內登入失敗 {{n}} 次", "logins_ip": "此 IP 一小時內登入失敗 {{n}} 次", "new_network": "從新的網路登入"}},
+  "alerts": {"title": "異常警示", "intro": "系統在稽核紀錄中發現的異常活動，也會寄信通知管理員。門檻可調整於", "showAll": "一併顯示已處理的", "empty": "目前沒有需要處理的項目", "when": "最後發生", "what": "情況", "who": "對象", "ack": "標為已處理", "ackedBy": "已由 {{who}} 處理", "kind": {"many_files": "一小時內存取 {{n}} 個不同的檔案", "logins_account": "此帳號一小時內登入失敗 {{n}} 次", "logins_ip": "此 IP 一小時內登入失敗 {{n}} 次", "new_network": "從新的網路登入", "audit_lost": "已知的稽核紀錄遺失或被更改"}},
   "allShares": { "title": "所有分享", "tabShares": "分享", "tabRequests": "上傳請求", "search": "以擁有者 Email 搜尋", "searchBtn": "搜尋", "owner": "擁有者", "more": "更多", "empty": "沒有符合的項目", "back": "返回所有分享", "adminNote": "管理員檢視：僅能線上檢視，一律加浮水印，不提供下載" },
   "vendorPortal": {
     "title": "與我分享", "empty": "目前沒有人與您分享檔案", "owner": "分享者", "message": "附言", "expires": "有效期限", "files": "檔案數",

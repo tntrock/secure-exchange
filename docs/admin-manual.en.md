@@ -712,7 +712,7 @@ The TTF font used for video watermarks can be set with `SX_FONT_FILE` (default D
 
 ## 11. Audit log
 
-All security-related events are written to the `audit_log` table in the database. This table is **append-only, with no modification or deletion** (blocked by database rules), and each record also contains the hash of the previous one, forming a hash chain, so any tampering breaks the chain.
+All security-related events are written to the `audit_log` table in the database. This table is **append-only, with no modification or deletion** (blocked by database rules), and each record carries a keyed hash (HMAC-SHA-256) that covers the previous one, forming a hash chain. The key is stored encrypted under the master key, so someone who can write to the database but lacks the master key cannot change a record and recompute a valid chain.
 
 ### Querying on the web
 
@@ -732,6 +732,18 @@ Clicking "Export CSV" downloads according to the current filters. The file is UT
 ### Verifying the hash chain
 
 Clicking "Verify hash chain" recomputes the whole chain. The result shows the number of records checked; if any record was tampered with or is missing, it shows the id of the first broken record.
+
+The chain alone cannot show that its last records were deleted. So every minute the app writes the id and hash of the newest record to an anchor file outside the database, `/data/staging/audit-anchor.json`, after checking that the record noted last time is still there. If that record is missing or was changed:
+
+- "Verify hash chain" shows its id.
+- It is listed under "Alerts" and mailed to the administrators, and the anchor file is no longer updated.
+
+Once you know the reason (for example, an older backup was just restored), delete the anchor file to start afresh: `docker compose exec app rm /data/staging/audit-anchor.json`. If you do not know the reason, leave everything as it is while you investigate, and compare with the copy in your SIEM.
+
+Limits:
+- Someone who can change both the database and the `sxdata` volume, or who has `.env`, may still hide tampering. To guard against that, turn on syslog forwarding (below) and keep the copy on another host.
+- Records added and deleted again within the last minute may go unnoticed.
+- Records from v1.1 and earlier keep their unkeyed hash. The anchor protects them from the upgrade on; tampering before the upgrade cannot be found afterwards.
 
 **Exporting and verifying are themselves written to the audit log** (`audit.export`, `audit.verify`).
 
@@ -762,6 +774,7 @@ Every minute the system checks new audit records. When it finds one of the follo
 | One person (staff, recipient or vendor) downloads or views many **different** files within an hour | 200 by default |
 | Many failed sign-ins or verification codes within an hour, for one account or from one IP | 30 by default |
 | A staff member or administrator signs in from a network not used in the last 180 days (a /24 for IPv4, a /48 for IPv6) | on by default |
+| An audit record that was known is missing or was changed (see [Verifying the hash chain](#verifying-the-hash-chain)) | always on |
 
 - `0` turns either of the first two off. The same alert about the same subject is listed once in 24 hours; only its count goes up.
 - A sign-in from a new network is mailed to **the account's owner**. Administrators are mailed only when the account is an administrator's; otherwise it is just listed. Turn it off if staff work from many places and get too many mails.
@@ -854,10 +867,11 @@ A restore must use the **same `SX_MASTER_KEYS` and `SX_ACTIVE_KEY_ID` as at back
 3. Restore the file data:
    ```sh
    docker run --rm --volumes-from "$(docker compose ps -aq app)" -v "$PWD:/backup" \
-     debian:bookworm-slim tar -C /data -xzf /backup/sxdata.tgz
+     debian:bookworm-slim tar -C /data --exclude=./staging/audit-anchor.json -xzf /backup/sxdata.tgz
    ```
 4. Optional: restore `caddydata` the same way (replace `app` with `caddy`) to keep the TLS certificates; if you do not, Caddy requests new ones.
-5. `docker compose up -d`.
+5. When restoring into an **existing** volume, delete the old audit anchor file `staging/audit-anchor.json` (not needed for a new volume); it remembers records newer than the backup, which would be reported as missing.
+6. `docker compose up -d`.
 
 ## 14. Master key rotation
 

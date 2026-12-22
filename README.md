@@ -23,7 +23,7 @@
 - **廠商帳號：** 供長期合作的外部人員使用，密碼加上強制雙因素驗證，有「與我分享」清單，並可直接上傳檔案給員工。
 - **病毒掃描：** 所有外部上傳都經 ClamAV 掃描，感染的檔案會被隔離。
 - **強制規則：** 管理員在「規則」頁統一設定禁止下載、強制浮水印、Email 網域與外部 IP 限制、期限與大小上限、儲存配額和保存天數，立即生效並套用到既有分享。
-- **稽核：** 所有變更都寫入雜湊鏈稽核紀錄，可驗證、匯出 CSV，並以 syslog 轉送到 SIEM；管理員可瀏覽全站分享。
+- **稽核：** 所有變更都寫入以金鑰保護的雜湊鏈稽核紀錄，可驗證、匯出 CSV，並以 syslog 轉送到 SIEM；管理員可瀏覽全站分享。
 - **異常警示：** 大量存取檔案、連續登入失敗、從新的網路登入時，列在管理頁並寄信通知。
 - **API token 與命令列工具：** 管理員開放後，員工可建立限定權限與期限的個人 token，搭配 `sxcli` 在程式中上傳（可續傳）、下載與分享；無法使用管理員功能，每個動作都記入稽核。
 - **自動清除：** 依保存天數自動刪除已結束分享的檔案，並每小時清理過期的工作階段、驗證碼與未寄出郵件。
@@ -235,7 +235,7 @@ networks:
    docker compose exec -T postgres psql -U sx -d sx -v ON_ERROR_STOP=1 < sx.sql
    ```
 3. 還原 `sxdata` volume（或你的 S3 bucket）：
-   `docker run --rm --volumes-from "$(docker compose ps -aq app)" -v "$PWD:/backup" debian:bookworm-slim tar -C /data -xzf /backup/sxdata.tgz`
+   `docker run --rm --volumes-from "$(docker compose ps -aq app)" -v "$PWD:/backup" debian:bookworm-slim tar -C /data --exclude=./staging/audit-anchor.json -xzf /backup/sxdata.tgz`
 4. 選用：以同樣方式（把 `app` 換成 `caddy`）還原 `caddydata` volume 以保留 TLS 憑證；否則 Caddy 會重新申請。
 5. `docker compose up -d`。
 

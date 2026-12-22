@@ -109,6 +109,8 @@ func (s *server) routes() *http.ServeMux {
 	mux.Handle("POST /api/admin/users/{id}/enable", s.requireAdmin(s.userAction(audit.ActUserEnable, s.setUserDisabled(false))))
 	mux.Handle("POST /api/admin/users/{id}/reset-totp", s.requireAdmin(s.userAction(audit.ActUserTOTPReset, s.resetUserTOTP)))
 	mux.Handle("POST /api/admin/users/{id}/reinvite", s.requireAdmin(s.userAction(audit.ActUserReinvite, s.reinviteUser)))
+	mux.Handle("GET /api/admin/users/{id}/holdings", s.requireAdmin(s.userHoldings))
+	mux.Handle("POST /api/admin/users/{id}/handover", s.requireAdmin(s.handoverUser))
 	mux.Handle("GET /api/activate/{token}", perIP(http.HandlerFunc(s.activateInfo)))
 	mux.Handle("POST /api/activate/{token}", perIP(http.HandlerFunc(s.activateStaff)))
 

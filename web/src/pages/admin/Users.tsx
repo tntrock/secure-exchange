@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { api, ApiError, fmtDate, type UserAction, type UserInfo } from "../../api";
+import { api, ApiError, fmtDate, fmtSize, type Holdings, type UserAction, type UserInfo } from "../../api";
 
 const ERR: Record<string, string> = { last_admin: "lastAdmin", external_account: "external", email_taken: "emailTaken", wrong_state: "wrongState" };
 
@@ -13,6 +13,9 @@ export default function Users() {
   const [role, setRole] = useState("staff");
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
+
+  const [hand, setHand] = useState<{ from: UserInfo; has: Holdings } | null>(null); // the open handover form
+  const [to, setTo] = useState("");
 
   const refresh = useCallback(() => {
     api.adminUsers().then((v) => setRows(v ?? []), () => setListErr(t("app.error")));
@@ -35,6 +38,14 @@ export default function Users() {
   const submit = (ev: React.FormEvent) => {
     ev.preventDefault();
     void act(api.adminCreateUser(email.trim(), name.trim(), role).then(() => { setEmail(""); setName(""); }));
+  };
+
+  const openHandover = (u: UserInfo) => void act(api.adminHoldings(u.id).then((has) => { setTo(""); setHand({ from: u, has }); }));
+  const handover = (ev: React.FormEvent) => {
+    ev.preventDefault();
+    const target = rows.find((u) => u.id === to);
+    if (!hand || !target || !confirm(t("users.handover.confirm", { from: hand.from.email, to: target.email }))) return;
+    void act(api.adminHandover(hand.from.id, to).then(() => setHand(null)));
   };
 
   const btn = (u: UserInfo, a: UserAction, label: string, ask = "") => (
@@ -64,6 +75,21 @@ export default function Users() {
         </label>
         <button type="submit" disabled={busy}>{t("users.create")}</button>
       </form>
+      {hand && (
+        <form onSubmit={handover}>
+          <h2>{t("users.handover.title", { email: hand.from.email })}</h2>
+          <p>{t("users.handover.has", { ...hand.has, size: fmtSize(hand.has.bytes, i18n.language) })}</p>
+          <p>{t("users.handover.note")}</p>
+          <label>{t("users.handover.to")}
+            <select required value={to} onChange={(e) => setTo(e.target.value)}>
+              <option value="" />
+              {rows.filter((u) => u.role !== "vendor" && u.status === "active").map((u) => <option key={u.id} value={u.id}>{u.display_name ? `${u.display_name} (${u.email})` : u.email}</option>)}
+            </select>
+          </label>
+          <button type="submit" disabled={busy || !to}>{t("users.handover.submit")}</button>{" "}
+          <button type="button" onClick={() => setHand(null)}>{t("users.handover.cancel")}</button>
+        </form>
+      )}
       {listErr && <p className="error" role="alert">{listErr}</p>}
       <h2>{t("users.listTitle")}</h2>
       <table>
@@ -86,6 +112,7 @@ export default function Users() {
               <td>{u.last_login_at ? fmtDate(u.last_login_at, i18n.language) : t("users.never")}</td>
               <td>
                 {u.status === "disabled" ? btn(u, "enable", "users.enable") : btn(u, "disable", "users.disable", "users.confirmDisable")}{" "}
+                {u.status === "disabled" && u.role !== "vendor" && <><button disabled={busy} onClick={() => openHandover(u)}>{t("users.handover.open")}</button>{" "}</>}
                 {u.totp_enabled && btn(u, "reset-totp", "users.resetTotp", "users.confirmReset")}{" "}
                 {u.status === "invited" && u.role !== "vendor" && btn(u, "reinvite", "users.reinvite")}
               </td>

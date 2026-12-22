@@ -132,3 +132,23 @@ test("a vendor row with TOTP enabled offers Reset TOTP", async () => {
   await screen.findByText("vt@x.com");
   expect(within(rowOf("vt@x.com")).getByRole("button", { name: "Reset TOTP" })).toBeTruthy();
 });
+
+test("a disabled account's data is handed over to a chosen active colleague", async () => {
+  const rows = [u({ status: "disabled", totp_enabled: false }), u({ id: "u2", email: "bob@x.com", display_name: "Bob" }), u({ id: "u3", email: "inv@x.com", status: "invited" }), u({ id: "u4", email: "v@x.com", role: "vendor" })];
+  const f = vi.fn(async (url: string, init?: RequestInit) =>
+    url.endsWith("/holdings") ? json(200, { files: 3, bytes: 2048, shares: 2, requests: 1, forms: 0, vendors: 1 }) : init?.method === "POST" ? new Response(null, { status: 204 }) : json(200, rows));
+  vi.stubGlobal("fetch", f);
+  render(<Users />);
+  await screen.findByText("a@x.com");
+  expect(within(rowOf("bob@x.com")).queryByRole("button", { name: "Hand over…" })).toBeNull();
+  fireEvent.click(within(rowOf("a@x.com")).getByRole("button", { name: "Hand over…" }));
+  expect(await screen.findByText(/Owns 3 files/)).toBeTruthy();
+  const to = screen.getByLabelText("New owner") as HTMLSelectElement;
+  expect([...to.options].map((o) => o.value)).toEqual(["", "u2"]);
+  const go = screen.getByRole("button", { name: "Hand over" }) as HTMLButtonElement;
+  expect(go.disabled).toBe(true);
+  fireEvent.change(to, { target: { value: "u2" } });
+  fireEvent.click(go);
+  await waitFor(() => expect(f).toHaveBeenCalledWith("/api/admin/users/u1/handover", expect.objectContaining({ method: "POST", body: JSON.stringify({ to: "u2" }) })));
+  await waitFor(() => expect(screen.queryByLabelText("New owner")).toBeNull());
+});

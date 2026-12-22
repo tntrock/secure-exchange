@@ -461,6 +461,9 @@ func TestFinishUsesRotatedDEK(t *testing.T) {
 	if _, err := sxcrypto.RotateAll(ctx, e.pool, both); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := e.pool.Exec(ctx, `UPDATE uploads SET owner_id = $2 WHERE id = $1`, uid, e.users["b"].ID); err != nil { // handed over meanwhile
+		t.Fatal(err)
+	}
 
 	e.h.keys = both // the running server holds the rotated keyring too; finish classifies with the re-read DEK
 	r := httptest.NewRequest("PATCH", "/", nil)
@@ -474,6 +477,10 @@ func TestFinishUsesRotatedDEK(t *testing.T) {
 	}
 	if kid != 2 {
 		t.Fatalf("files.key_id = %d, want 2 (stale DEK stored)", kid)
+	}
+	var owner uuid.UUID
+	if err := e.pool.QueryRow(ctx, `SELECT owner_id FROM files WHERE id=$1`, uid).Scan(&owner); err != nil || owner != e.users["b"].ID {
+		t.Fatalf("file went to the former owner: %v %v", owner, err)
 	}
 	if _, err := both.UnwrapDEK(w, kid); err != nil {
 		t.Fatal(err)

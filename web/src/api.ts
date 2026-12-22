@@ -72,6 +72,7 @@ export interface TraceHit {
 export interface TraceResult { hits: TraceHit[]; analyzed: boolean; sha256?: string }
 
 export type UserRole = "staff" | "admin" | "vendor";
+export interface Holdings { files: number; bytes: number; shares: number; requests: number; forms: number; vendors: number }
 export interface UserInfo {
   id: string; email: string; display_name: string; role: UserRole; auth_source: string; status: string;
   totp_enabled: boolean; last_login_at: string | null; created_at: string;
@@ -214,6 +215,8 @@ export const api = {
   adminRevokeRequest: (id: string) => call<void>("POST", `/api/admin/requests/${id}/revoke`),
   adminUsers: () => call<UserInfo[]>("GET", "/api/admin/users"),
   adminCreateUser: (email: string, display_name: string, role: string) => call<UserInfo>("POST", "/api/admin/users", { email, display_name, role }),
+  adminHoldings: (id: string) => call<Holdings>("GET", `/api/admin/users/${id}/holdings`),
+  adminHandover: (id: string, to: string) => call<void>("POST", `/api/admin/users/${id}/handover`, { to }),
   adminUserAction: (id: string, a: UserAction) => call<void>("POST", `/api/admin/users/${id}/${a}`),
   adminSetRole: (id: string, role: string) => call<void>("PATCH", `/api/admin/users/${id}`, { role }),
   activateInfo: (tk: string) => call<{ email: string; totp_required: boolean; otpauth_url: string }>("GET", `/api/activate/${encodeURIComponent(tk)}`),

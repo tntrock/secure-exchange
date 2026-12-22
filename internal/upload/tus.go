@@ -616,8 +616,8 @@ func (h *handler) finish(r *http.Request, u *upload, sum hash.Hash) error {
 		return err
 	}
 	defer tx.Rollback(ctx)
-	// Re-read the DEK under lock: key rotation may have re-wrapped it since PATCH began.
-	if err := tx.QueryRow(ctx, `SELECT wrapped_dek, key_id FROM uploads WHERE id = $1 FOR UPDATE`, u.id).Scan(&u.wrappedDEK, &u.keyID); err != nil {
+	// Re-read under lock: since PATCH began, key rotation may have re-wrapped the DEK and a handover changed the owner.
+	if err := tx.QueryRow(ctx, `SELECT wrapped_dek, key_id, owner_id FROM uploads WHERE id = $1 FOR UPDATE`, u.id).Scan(&u.wrappedDEK, &u.keyID, &u.owner); err != nil {
 		return err
 	}
 	external := u.external() // scanned before staff can open it

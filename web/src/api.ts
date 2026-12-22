@@ -69,6 +69,15 @@ export interface TraceHit {
   source: string; via: string; code: string; file_id: string; file_name: string; share_id: string | null;
   owner_email: string; recipient_email: string; ip: string; at: string; method: string;
 }
+export type IncidentKind = "person" | "file" | "ip";
+export interface IncidentQuery { kind: IncidentKind; value: string }
+export interface IncidentReport {
+  accounts: { id: string; email: string; role: UserRole; disabled: boolean; sessions: number; tokens: number }[];
+  files: { id: string; name: string; owner_email: string; deleted: boolean }[];
+  shares: { id: string; owner_email: string; active: boolean; created_at: string; files: string[]; recipients: { email: string; revoked: boolean; viewed_at: string | null; downloaded_at: string | null }[] }[];
+  events: { at: string; actor: string; ip: string; action: string; result: string; file: string }[];
+  truncated: boolean;
+}
 export interface TraceResult { hits: TraceHit[]; analyzed: boolean; sha256?: string }
 
 export type UserRole = "staff" | "admin" | "vendor";
@@ -182,6 +191,8 @@ export const api = {
   intakeVerify: (tk: string, email: string, code: string) => call<IntakeFiles>("POST", `/api/r/${encodeURIComponent(tk)}/verify`, { email, code }),
   intakeFiles: (tk: string) => call<IntakeFiles>("GET", `/api/r/${encodeURIComponent(tk)}/files`),
   intakeLogout: (tk: string) => call<void>("POST", `/api/r/${encodeURIComponent(tk)}/logout`),
+  incident: (q: IncidentQuery) => call<IncidentReport>("POST", "/api/admin/incident", { [q.kind]: q.value }),
+  incidentContain: (what: { shares?: string[]; accounts?: string[]; email?: string }) => call<void>("POST", "/api/admin/incident/contain", what),
   trace: (q: { code: string } | { sha256: string } | File) => {
     if (q instanceof File) {
       const fd = new FormData();

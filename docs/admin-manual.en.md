@@ -667,6 +667,31 @@ Results list the source (download / online view / original upload), how it was f
 
 Each lookup is itself recorded in the audit log (`trace.lookup`).
 
+### Incident response
+
+Once you know the person, file or IP address, click "Incident response" at the top (or click the downloader or IP in a tracing result) to see how far it goes and cut off access.
+
+| Look up | Enter | Lists |
+|---|---|---|
+| Person | A full email address (staff, vendor or external recipient) | Every share they own or received, their account, their activity |
+| File | Part of the name (at least 3 characters), the file ID or the SHA-256 | Shares with that file, who got it, who viewed or downloaded it, accounts involved |
+| IP address | One address | Accounts that signed in from it, shares opened from it, all activity |
+
+Then do one of two things:
+
+- **Revoke and sign out selected**: use "Select all still active" or tick items one by one. Shares are revoked (**all** their recipients lose access, and this cannot be undone); accounts are signed out everywhere and their API tokens deleted.
+- **Remove only this person** (when looking up a person): takes that address off every share; other recipients keep access.
+
+Note:
+
+- **Signing out is not disabling**: the person can sign in again with their password. If an account may be compromised, also disable it on the "Users" page or reset its TOTP.
+- Upload requests and forms are not part of the one-click step; handle them under "All shares" and "All forms".
+- An office often shares one public IP address, so an IP lookup can list many unrelated people. Check before ticking, and take care not to sign yourself out.
+- Each list shows at most the newest 200 entries, and the page says when there are more; use the audit log export for everything.
+- Files already downloaded cannot be recalled; revoking only stops further access.
+
+Lookups are logged as `incident.lookup` (with what was looked up); the actions as `share.revoke`, `share.recipient.revoke` and `user.signout`, with `"incident": true` in the detail.
+
 ## 9. Virus scanning (ClamAV)
 
 All **external** uploads are scanned: uploaders of upload requests, and direct uploads by vendors. Files that staff upload themselves are not scanned.
@@ -771,11 +796,11 @@ Common event types:
 | Shares | `share.create`, `share.update` (the changed settings and file IDs), `share.revoke`, `share.recipient.add`, `share.recipient.revoke`, `share.otp.request`, `share.otp.verify` |
 | Upload requests | `request.create`, `request.revoke`, `request.otp.request`, `request.otp.verify` |
 | Forms | `form.create`, `form.update`, `form.copy`, `form.close`, `form.delete`, `form.otp.request`, `form.otp.verify`, `form.open` (a public form opened), `form.submit` (with the failing field name on a validation error, never the answers), `form.admin_view` (an administrator opened someone else's form), `form.response.view` (`detail.admin` is `true` for an administrator's view), `form.response.delete`, `form.file.save`, `form.export`, `form.retention_delete` |
-| Users | `user.create`, `user.activate`, `user.disable`, `user.enable`, `user.role`, `user.totp_reset`, `user.reinvite`, `user.handover`, `user.password` (own password changed; `fail` when the current one was wrong) |
+| Users | `user.create`, `user.activate`, `user.disable`, `user.enable`, `user.role`, `user.totp_reset`, `user.reinvite`, `user.handover`, `user.signout`, `user.password` (own password changed; `fail` when the current one was wrong) |
 | Alerts | `alert.raise` (the system found something), `alert.ack` (an administrator dealt with it) |
 | API tokens | `token.create`, `token.delete`; any other action made with a token carries its ID in `detail.api_token` |
 | Vendors | `vendor.create`, `vendor.approve`, `vendor.reject`, `vendor.disable`, `vendor.enable`, `vendor.expiry`, `vendor.reinvite`, `vendor.activate` |
-| Tracing and audit | `trace.lookup`, `audit.export`, `audit.verify` |
+| Tracing and audit | `trace.lookup`, `incident.lookup`, `audit.export`, `audit.verify` |
 | Mandatory rules | `rules.update` (includes the rules before and after), `file.retention_delete` (automatic cleanup, `actor_type` is `system`) |
 
 `actor_type` indicates the type of actor: `user` (staff, administrators), `vendor`, `recipient` (share recipients; a vendor viewing a share is also recorded as this type), `uploader` (uploaders of upload requests), `respondent` (form respondents; `public` on a public form), `system` (automatic system jobs, such as virus scanning).

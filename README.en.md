@@ -17,6 +17,7 @@ Self-hosted secure file exchange, open source (AGPL-3.0). One Go binary with the
 - **Sign-in:** local accounts (argon2id passwords), domain accounts (LDAP/AD) and single sign-on (OIDC, e.g. Entra ID); optional TOTP two-factor authentication; rate limiting.
 - **One-time shares:** send files to named recipients, each verified by an emailed one-time code; expiry, view limit, IP restriction, revocation and notifications.
 - **Online viewer:** documents, images and videos are shown as server-rendered pages and video segments, optionally watermarked per recipient; rendering happens in an isolated worker container.
+- **Incident response:** an administrator enters a person, file or IP address, sees how far it goes (shares, recipients, sign-ins, activity) and revokes it in one step.
 - **Download trace marks and leak tracing:** every recipient download gets a tracking code and, where the file type allows, an embedded mark; administrators trace leaked files back to the recipient on the **Leak tracing** page.
 - **Upload requests:** collect files from people without an account via a link; uploaders verify by email code.
 - **Forms:** surveys for outsiders, answered by listed people with an email code or by anyone with a public link; responses are stored encrypted in the system, with a summary and CSV export (formula-injection safe), and attachments are virus-scanned.

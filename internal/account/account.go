@@ -258,6 +258,15 @@ func (s *Service) SetDisabled(ctx context.Context, id uuid.UUID, disabled bool) 
 	return tx.Commit(ctx)
 }
 
+// SignOut ends the account's sessions and deletes its API tokens. It can sign in again; SetDisabled prevents that.
+func (s *Service) SignOut(ctx context.Context, id uuid.UUID) error {
+	if _, err := s.get(ctx, id); err != nil {
+		return err
+	}
+	_, err := s.pool.Exec(ctx, `WITH t AS (DELETE FROM api_tokens WHERE user_id = $1) DELETE FROM sessions WHERE user_id = $1`, id)
+	return err
+}
+
 // SetRole switches a local account between staff and admin; demoting the last usable local admin is refused.
 func (s *Service) SetRole(ctx context.Context, id uuid.UUID, role string) error {
 	if !validRole(role) {

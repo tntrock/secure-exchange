@@ -524,6 +524,17 @@ func (s *Service) RevokeRecipient(ctx context.Context, ownerID, shareID, recipie
 	return tx.Commit(ctx)
 }
 
+// RevokeEmail takes address off every share that still lists it, whoever owns the share, and returns the shares changed.
+func (s *Service) RevokeEmail(ctx context.Context, address string) ([]uuid.UUID, error) {
+	rows, err := s.pool.Query(ctx, `WITH r AS (UPDATE share_recipients SET revoked_at = now() WHERE lower(email) = lower($1) AND revoked_at IS NULL RETURNING id, share_id),
+		x AS (DELETE FROM share_sessions WHERE recipient_id IN (SELECT id FROM share_recipients WHERE lower(email) = lower($1)))
+		SELECT share_id FROM r`, address)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+}
+
 // AddRecipients adds addresses and vendor accounts not already on the share and returns the new ones.
 // Each new recipient is sent the same invitation as the original ones.
 func (s *Service) AddRecipients(ctx context.Context, owner *auth.User, shareID uuid.UUID, emails []string, vendorIDs []uuid.UUID) ([]Recipient, error) {

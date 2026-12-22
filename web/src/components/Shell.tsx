@@ -37,6 +37,7 @@ export default function Shell({ role, version, children }: { role: string; versi
         {role === "admin" && <Link to="/admin/shares">{t("nav.allShares")}</Link>}
         {role === "admin" && <Link to="/admin/forms">{t("nav.allForms")}</Link>}
         {role === "admin" && <Link to="/admin/trace">{t("nav.trace")}</Link>}
+        {role === "admin" && <Link to="/admin/incident">{t("nav.incident")}</Link>}
         {role === "admin" && <Link to="/admin/rules">{t("nav.rules")}</Link>}
         {role === "admin" && <Link to="/admin/alerts">{t("nav.alerts")}{openAlerts > 0 && ` (${openAlerts})`}</Link>}
         {role === "admin" && <Link to="/admin/audit">{t("nav.audit")}</Link>}

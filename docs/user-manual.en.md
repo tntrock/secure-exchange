@@ -182,6 +182,7 @@ A share lets you hand files safely to people outside your company. Recipients do
 | Max views (optional) | Optional. Each completed verification by a recipient counts as one view. |
 | Allowed IPs/CIDRs (optional, one per line) | Optional. Access is allowed only from these network locations, for example a partner company's fixed IP. |
 | Message (optional) | Optional; shown in the invitation email and on the recipient page (up to 2000 characters). |
+| Recipients must read and agree to a text first | Optional. Tick it and enter the text (for example a confidentiality note; up to 2000 characters, cannot be changed later). Until recipients agree they see no files, not even their names. |
 
 3. Click "Create". Each email recipient receives an invitation email; vendors receive a notification email and should sign in and look under "Shared with me".
 
@@ -228,6 +229,7 @@ Click "My shares" at the top to see all your shares, with creation time, expiry,
 - **Settings**: allow download, watermark, expiry, view limit, IP restriction. If an administrator rule has forced one of these (download ban, always watermark), the details page shows the value actually in effect and notes "Changed by an administrator rule".
 - **Files**: the files in the share.
 - **Recipients**: when each recipient first opened the share and last accessed it. Vendor recipients carry a "Vendor" badge.
+- **Confirmations** (when the share asks for agreement first): the list shows when each recipient confirmed. "Export confirmations (CSV)" has the recipient, time (UTC), IP, browser, the files at that time and the text agreed to; people who have not confirmed are listed too. After you add a file to the share, recipients must confirm once more.
 - **Add recipients**: add email recipients or vendors to a share that has not expired; they receive their own invitation emails.
 - **Edit**: change the expiry, the view limit and the files in the share (add, remove or replace). The link and the recipients stay the same and nobody is emailed; recipients see the change the next time they load the page, and a removed file can no longer be opened at once. Extending an expired share makes its original link work again; a revoked share cannot be edited. Views already used are not reset.
 - **Revoke** (a single recipient): cancels only that recipient's access.
@@ -383,7 +385,8 @@ Other actions: "Close form" stops responses at once; deleting a single response 
 3. Check your inbox, enter the 6-digit code and click "Verify".
    - The code is valid for 10 minutes, can be used once, and allows at most 5 attempts.
    - The screen always says "If you are on the recipient list, a code has been sent"; if no email arrives, check that the address is correct, or look in your spam folder.
-4. After verification you see the list of shared files; verification lasts 1 hour, after which you must verify again.
+4. If the sender asks you to agree to a text first, read it, tick "I have read this and agree" and click "Confirm and show the files". Your email, IP address and the time are recorded, and the sender can export them.
+5. After verification you see the list of shared files; verification lasts 1 hour, after which you must verify again.
    - **View**: watch in the browser, with page turning and zoom.
    - **Download**: shown only if the sender allows downloads.
    - Files that cannot be previewed online do not show "View".

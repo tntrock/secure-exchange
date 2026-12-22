@@ -91,7 +91,9 @@
       "extNotAllowed": "不允許此檔案類型", "tooManyFiles": "已達此請求的檔案數上限", "quotaExceeded": "剩餘容量不足以放下此檔案"
     }
   },
+  "ack": {"title": "請先閱讀並確認", "check": "我已閱讀並同意", "recorded": "系統會記錄您的電子郵件、IP 與確認時間。", "continue": "確認並顯示檔案"},
   "share": {
+    "ackAsk": "收件人須先閱讀並同意一段文字", "ackText": "須同意的內容", "ackDefault": "本次提供的檔案屬於機密資料。我僅會將其用於約定用途，未經書面同意不會轉交他人。", "ackedAt": "確認時間", "ackMissing": "尚未確認", "ackExport": "匯出確認紀錄（CSV）",
     "create": "建立分享", "selected": "已選 {{count}} 個", "title": "建立分享", "submit": "建立", "cancel": "取消",
     "recipients": "收件人（一行一個，或以逗號分隔）", "allowDownload": "允許下載", "watermark": "浮水印", "forcedByAdmin": "已由管理員規則強制變更",
     "expiresAt": "有效期限", "maxViews": "檢視次數上限（選填）", "ipAllow": "允許的 IP／CIDR（選填，一行一個）",
@@ -123,7 +125,8 @@
       "expires_at": { "required": "必須設定有效期限", "out_of_range": "有效期限須介於 1 小時至系統允許的上限之間" },
       "max_views": { "out_of_range": "檢視次數上限超出範圍" },
       "ip_allow": { "invalid": "IP 或 CIDR 格式不正確", "too_many": "IP 項目過多" },
-      "message": { "too_many": "附言過長（上限 2000 字）" }
+      "message": { "too_many": "附言過長（上限 2000 字）" },
+      "ack_text": { "too_many": "內容過長（上限 2000 字）" }
     }
   },
   "users": {

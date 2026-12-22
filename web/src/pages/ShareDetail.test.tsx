@@ -181,3 +181,12 @@ test("shows the effective flags and a note when an administrator rule forced the
   await screen.findByText("ok@x.com");
   expect(screen.queryByText("Changed by an administrator rule")).toBeNull();
 });
+
+test("confirmations are shown and can be exported", async () => {
+  const d = { ...detail, ack_text: "Our terms", recipients: [{ ...detail.recipients[1], acked_at: "2029-06-01T00:00:00Z" }, { ...detail.recipients[1], id: "r3", email: "late@x.com", acked_at: null }] };
+  vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(new Response(JSON.stringify(d)))));
+  render(<MemoryRouter initialEntries={["/shares/s1"]}><Routes><Route path="/shares/:id" element={<ShareDetail />} /></Routes></MemoryRouter>);
+  expect(await screen.findByText("Our terms")).toBeTruthy();
+  expect(screen.getAllByText(i18n.t("share.ackMissing"))).toHaveLength(1);
+  expect(screen.getByRole("link", { name: i18n.t("share.ackExport") }).getAttribute("href")).toBe("/api/shares/s1/acks.csv");
+});

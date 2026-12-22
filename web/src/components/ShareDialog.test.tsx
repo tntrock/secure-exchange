@@ -248,3 +248,16 @@ test("expiry input max follows share_max_days", async () => {
   const want = (d: number) => { const x = new Date(Date.now() + d * 864e5); x.setMinutes(x.getMinutes() - x.getTimezoneOffset()); return x.toISOString().slice(0, 13); };
   await waitFor(() => expect(el.max.slice(0, 13)).toBe(want(10)));
 });
+
+test("asking for agreement sends the text, prefilled and editable", async () => {
+  const f = vi.fn((_u: string, _i?: RequestInit) => Promise.resolve(new Response(JSON.stringify({ id: "s1" }), { status: 201 })));
+  vi.stubGlobal("fetch", f);
+  render(<MemoryRouter><ShareDialog fileIds={["f1"]} onClose={() => {}} /></MemoryRouter>);
+  fireEvent.click(screen.getByLabelText(i18n.t("share.ackAsk")));
+  const text = screen.getByLabelText(i18n.t("share.ackText")) as HTMLTextAreaElement;
+  expect(text.value).toBe(i18n.t("share.ackDefault"));
+  fireEvent.change(text, { target: { value: "Our terms" } });
+  fireEvent.click(screen.getByRole("button", { name: i18n.t("share.submit") }));
+  await waitFor(() => expect(f.mock.calls.some((c) => c[0] === "/api/shares")).toBe(true));
+  expect(JSON.parse(f.mock.calls.find((c) => c[0] === "/api/shares")![1]!.body as string).ack_text).toBe("Our terms");
+});

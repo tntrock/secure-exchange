@@ -51,6 +51,7 @@ type Share struct {
 	FileCount      int
 	RecipientCount int
 	Message        string
+	AckText        string // recipients must agree to it before they get at the files; "" = nothing
 	AllowDownload  bool
 	Watermark      bool
 	ExpiresAt      time.Time
@@ -71,10 +72,10 @@ type ShareFile struct {
 }
 
 type Recipient struct {
-	ID                                     uuid.UUID
-	Email                                  string
-	RevokedAt, FirstOpenedAt, LastAccessAt *time.Time
-	VendorID                               *uuid.UUID // set for a vendor account recipient
+	ID                                              uuid.UUID
+	Email                                           string
+	RevokedAt, FirstOpenedAt, LastAccessAt, AckedAt *time.Time
+	VendorID                                        *uuid.UUID // set for a vendor account recipient
 }
 
 type CreateInput struct {
@@ -86,6 +87,7 @@ type CreateInput struct {
 	MaxViews      *int
 	IPAllow       []string
 	Message       string
+	AckText       string
 	VendorIDs     []uuid.UUID
 }
 
@@ -267,6 +269,10 @@ func (s *Service) Create(ctx context.Context, owner *auth.User, in CreateInput) 
 	if utf8.RuneCountInString(in.Message) > maxMessage {
 		return nil, invalid("message", "too_many")
 	}
+	in.AckText = strings.TrimSpace(in.AckText)
+	if utf8.RuneCountInString(in.AckText) > maxMessage {
+		return nil, invalid("ack_text", "too_many")
+	}
 
 	tokenBytes := make([]byte, 32)
 	if _, err := rand.Read(tokenBytes); err != nil {
@@ -288,8 +294,8 @@ func (s *Service) Create(ctx context.Context, owner *auth.User, in CreateInput) 
 	if err := checkFiles(ctx, tx, owner.ID, fileIDs, fileIDs, in.AllowDownload, rl); err != nil {
 		return nil, err
 	}
-	if _, err := tx.Exec(ctx, `INSERT INTO shares (id, owner_id, token_hash, token_sealed, message, allow_download, watermark, expires_at, max_views, ip_allow)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`, id, owner.ID, hash[:], sealed, in.Message, in.AllowDownload, in.Watermark, in.ExpiresAt, in.MaxViews, ips); err != nil {
+	if _, err := tx.Exec(ctx, `INSERT INTO shares (id, owner_id, token_hash, token_sealed, message, allow_download, watermark, expires_at, max_views, ip_allow, ack_text)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`, id, owner.ID, hash[:], sealed, in.Message, in.AllowDownload, in.Watermark, in.ExpiresAt, in.MaxViews, ips, in.AckText); err != nil {
 		return nil, err
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO share_files (share_id, file_id) SELECT $1, unnest($2::uuid[])`, id, fileIDs); err != nil {
@@ -383,12 +389,12 @@ func dedupIDs(in []uuid.UUID) []uuid.UUID {
 
 const shareCols = `s.id, s.owner_id, CASE WHEN u.display_name = '' THEN u.email ELSE u.display_name END, u.email,
 	(SELECT count(*) FROM share_files f WHERE f.share_id = s.id), (SELECT count(*) FROM share_recipients r WHERE r.share_id = s.id),
-	s.message, s.allow_download, s.watermark, s.expires_at, s.max_views, s.view_count, s.ip_allow, s.revoked_at, s.created_at, u.disabled`
+	s.message, s.allow_download, s.watermark, s.expires_at, s.max_views, s.view_count, s.ip_allow, s.revoked_at, s.created_at, u.disabled, s.ack_text`
 
 func scanShare(row pgx.Row) (*Share, error) {
 	sh := &Share{}
 	err := row.Scan(&sh.ID, &sh.OwnerID, &sh.OwnerName, &sh.OwnerEmail, &sh.FileCount, &sh.RecipientCount, &sh.Message,
-		&sh.AllowDownload, &sh.Watermark, &sh.ExpiresAt, &sh.MaxViews, &sh.ViewCount, &sh.IPAllow, &sh.RevokedAt, &sh.CreatedAt, &sh.OwnerDisabled)
+		&sh.AllowDownload, &sh.Watermark, &sh.ExpiresAt, &sh.MaxViews, &sh.ViewCount, &sh.IPAllow, &sh.RevokedAt, &sh.CreatedAt, &sh.OwnerDisabled, &sh.AckText)
 	return sh, err
 }
 
@@ -443,7 +449,8 @@ func (s *Service) get(ctx context.Context, id uuid.UUID, owner *uuid.UUID) (*Sha
 	if err := s.loadFiles(ctx, sh); err != nil {
 		return nil, err
 	}
-	rows, err := s.pool.Query(ctx, `SELECT id, email, revoked_at, first_opened_at, last_access_at, vendor_id FROM share_recipients
+	rows, err := s.pool.Query(ctx, `SELECT id, email, revoked_at, first_opened_at, last_access_at, vendor_id,
+			(SELECT max(created_at) FROM share_acks k WHERE k.recipient_id = share_recipients.id) FROM share_recipients
 		WHERE share_id = $1 ORDER BY created_at, email`, id)
 	if err != nil {
 		return nil, err
@@ -451,7 +458,7 @@ func (s *Service) get(ctx context.Context, id uuid.UUID, owner *uuid.UUID) (*Sha
 	defer rows.Close()
 	for rows.Next() {
 		var r Recipient
-		if err := rows.Scan(&r.ID, &r.Email, &r.RevokedAt, &r.FirstOpenedAt, &r.LastAccessAt, &r.VendorID); err != nil {
+		if err := rows.Scan(&r.ID, &r.Email, &r.RevokedAt, &r.FirstOpenedAt, &r.LastAccessAt, &r.VendorID, &r.AckedAt); err != nil {
 			return nil, err
 		}
 		sh.Recipients = append(sh.Recipients, r)

@@ -35,6 +35,7 @@ type Access struct {
 	Share       *Share
 	Recipient   Recipient
 	SessionHash []byte // sha256 of the share session token; for a vendor, vendorViewKey of the login session
+	NeedsAck    bool   // Share.AckText is not agreed to yet: serve nothing but the text
 }
 
 func ipAllowed(list []netip.Prefix, ip netip.Addr) bool {
@@ -216,7 +217,11 @@ func (s *Service) VerifyCode(ctx context.Context, token, email, code string, ip 
 	if err := s.loadFiles(ctx, sh); err != nil {
 		return "", nil, err
 	}
-	return session, &Access{Share: sh, Recipient: r, SessionHash: hashString(session)}, nil
+	a := &Access{Share: sh, Recipient: r, SessionHash: hashString(session)}
+	if err := s.loadAck(ctx, a); err != nil {
+		return "", nil, err
+	}
+	return session, a, nil
 }
 
 // countView spends one of sh's views in tx: ErrViewLimit when none are left, ErrGone if the share
@@ -318,7 +323,11 @@ func (s *Service) VendorAccess(ctx context.Context, vendorID, shareID uuid.UUID,
 	if err := s.loadFiles(ctx, sh); err != nil {
 		return nil, err
 	}
-	return &Access{Share: sh, Recipient: r, SessionHash: sessionHash}, nil
+	a := &Access{Share: sh, Recipient: r, SessionHash: sessionHash}
+	if err := s.loadAck(ctx, a); err != nil {
+		return nil, err
+	}
+	return a, nil
 }
 
 // Authorize resolves a recipient session and rechecks the recipient and share on every call.
@@ -355,7 +364,11 @@ func (s *Service) Authorize(ctx context.Context, sessionToken string, ip netip.A
 		WHERE id = $1 AND (last_access_at IS NULL OR last_access_at < now() - interval '1 minute')`, r.ID); err != nil {
 		return nil, err
 	}
-	return &Access{Share: sh, Recipient: r, SessionHash: hashString(sessionToken)}, nil
+	a := &Access{Share: sh, Recipient: r, SessionHash: hashString(sessionToken)}
+	if err := s.loadAck(ctx, a); err != nil {
+		return nil, err
+	}
+	return a, nil
 }
 
 // RecordDownload notes a recipient's first download of a file and tells the owner once per file.

@@ -85,3 +85,11 @@ test("unpreviewable file: no View button, Download stays", async () => {
   expect(await screen.findByRole("link", { name: "Download" })).toBeTruthy();
   expect(screen.queryByRole("button", { name: "View" })).toBeNull();
 });
+
+test("a vendor agrees to the text, then sees the files", async () => {
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => json(200, url.endsWith("/api/vendor/shares/s1/ack") ? body() : { ...body(), ack_text: "Keep it secret", files: [] })));
+  show();
+  fireEvent.click(await screen.findByLabelText("I have read this and agree"));
+  fireEvent.click(screen.getByRole("button", { name: "Confirm and show the files" }));
+  expect(await screen.findByText("a.pdf")).toBeTruthy();
+});

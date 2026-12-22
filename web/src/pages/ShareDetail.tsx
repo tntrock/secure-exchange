@@ -56,6 +56,7 @@ export default function ShareDetail({ admin = false }: { admin?: boolean }) {
         <li>{t("share.views")}: {d.max_views == null ? `${d.view_count} (${t("share.unlimited")})` : `${d.view_count} / ${d.max_views}`}</li>
         <li>{t("share.ipAllow")}: {d.ip_allow.length ? d.ip_allow.join(", ") : t("share.none")}</li>
         {d.message && <li>{t("share.message")}: {d.message}</li>}
+        {d.ack_text && <li>{t("share.ackText")}: <span style={{ whiteSpace: "pre-wrap" }}>{d.ack_text}</span></li>}
       </ul>
       {!admin && !d.revoked && !editing && <><button onClick={() => setEditing(true)}>{t("share.edit.open")}</button>{" "}</>}
       {!d.revoked && (
@@ -71,7 +72,7 @@ export default function ShareDetail({ admin = false }: { admin?: boolean }) {
       <h2>{t("share.recipientList")}</h2>
       <table>
         <thead>
-          <tr><th>{t("share.email")}</th><th>{t("share.firstOpened")}</th><th>{t("share.lastAccess")}</th><th>{t("share.statusLabel")}</th><th /></tr>
+          <tr><th>{t("share.email")}</th><th>{t("share.firstOpened")}</th><th>{t("share.lastAccess")}</th>{d.ack_text && <th>{t("share.ackedAt")}</th>}<th>{t("share.statusLabel")}</th><th /></tr>
         </thead>
         <tbody>
           {d.recipients.map((r) => (
@@ -79,6 +80,7 @@ export default function ShareDetail({ admin = false }: { admin?: boolean }) {
               <td>{r.email}{r.vendor && <> <span className="badge">{t("share.vendorBadge")}</span></>}</td>
               <td>{date(r.first_opened_at)}</td>
               <td>{date(r.last_access_at)}</td>
+              {d.ack_text && <td>{r.acked_at ? date(r.acked_at) : t("share.ackMissing")}</td>}
               <td>{t(r.revoked ? "share.status.revoked" : "share.status.active")}</td>
               <td>
                 {!admin && !r.revoked && !d.revoked && (
@@ -91,6 +93,7 @@ export default function ShareDetail({ admin = false }: { admin?: boolean }) {
           ))}
         </tbody>
       </table>
+      {d.ack_text && <p><a href={`/api/${admin ? "admin/" : ""}shares/${encodeURIComponent(id)}/acks.csv`} download>{t("share.ackExport")}</a></p>}
       {!admin && !d.revoked && (
         <form
           onSubmit={(e) => {

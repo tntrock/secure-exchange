@@ -41,6 +41,7 @@ const (
 	ActShareRecipientRevoke = "share.recipient.revoke"
 	ActShareOTPRequest      = "share.otp.request"
 	ActShareOTPVerify       = "share.otp.verify"
+	ActShareAck             = "share.ack"
 
 	ActRequestCreate     = "request.create"
 	ActRequestRevoke     = "request.revoke"

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
+import AckGate from "../../components/AckGate";
 import Viewer from "../../components/Viewer";
 import LangSwitch from "../../components/LangSwitch";
 import { errKey } from "./errKey";
@@ -100,6 +101,9 @@ export default function Access() {
       await loadFiles(false);
     });
   };
+  const agree = () => void run(async () => {
+    try { setData(await api.recipientAck(token)); } catch { await loadFiles(false); } // shows why, e.g. an ended session
+  });
   const leave = async () => {
     await api.recipientLogout(token).catch(() => {});
     setData(null);
@@ -162,7 +166,8 @@ export default function Access() {
             <h1>{t("recipient.filesTitle")}</h1>
             {data.message && <blockquote style={{ whiteSpace: "pre-wrap" }}>{data.message}</blockquote>}
             <p>{t("recipient.expires", { at: fmtDate(data.expires_at, lng) })}</p>
-            {!data.allow_download && <p>{t("share.viewOnlyNote")}</p>}
+            {data.ack_text && <AckGate text={data.ack_text} busy={busy} onAgree={agree} />}
+            {!data.ack_text && !data.allow_download && <p>{t("share.viewOnlyNote")}</p>}
             {pendingNote && <p role="alert">{t("share.markPending")}</p>}
             {dlErr && <p role="alert">{t(`recipient.error.${dlErr}`)}</p>}
             {viewing && (

@@ -5,19 +5,20 @@ export interface FileInfo { id: string; name: string; content_type: string; size
 
 export interface ShareReq {
   file_ids: string[]; emails: string[]; vendor_ids?: string[]; allow_download: boolean; watermark: boolean;
-  expires_at: string; max_views: number | null; ip_allow: string[]; message: string;
+  expires_at: string; max_views: number | null; ip_allow: string[]; message: string; ack_text?: string;
 }
 export interface ShareSummary {
   id: string; created_at: string; expires_at: string; revoked: boolean; expired: boolean;
   file_count: number; recipient_count: number; view_count: number; max_views: number | null;
 }
-export interface Recipient { id: string; email: string; revoked: boolean; vendor?: boolean; first_opened_at: string | null; last_access_at: string | null }
+export interface Recipient { id: string; email: string; revoked: boolean; vendor?: boolean; first_opened_at: string | null; last_access_at: string | null; acked_at?: string | null }
 export interface ShareDetailInfo {
   id: string; message: string; allow_download: boolean; watermark: boolean; expires_at: string; max_views: number | null;
   view_count: number; ip_allow: string[]; revoked: boolean; expired: boolean; created_at: string;
   files: { id: string; name: string; size: number; deleted: boolean }[];
   recipients: Recipient[];
   owner_email?: string;
+  ack_text?: string;
   forced?: ("download" | "watermark")[];
 }
 
@@ -32,6 +33,7 @@ export interface RecipientLanding { owner_name: string; message: string; expires
 export interface RecipientFiles {
   message: string; expires_at: string; allow_download: boolean; watermark: boolean;
   download_forbidden?: boolean;
+  ack_text?: string; // to agree to first; files is empty until then
   files: { id: string; name: string; size: number; available: boolean; mark_pending?: boolean; previewable?: boolean }[];
 }
 
@@ -182,6 +184,7 @@ export const api = {
   recipientLanding: (tk: string) => call<RecipientLanding>("GET", `/api/s/${encodeURIComponent(tk)}`),
   recipientCode: (tk: string, email: string) => call<{ sent: boolean }>("POST", `/api/s/${encodeURIComponent(tk)}/code`, { email }),
   recipientVerify: (tk: string, email: string, code: string) => call<void>("POST", `/api/s/${encodeURIComponent(tk)}/verify`, { email, code }),
+  recipientAck: (tk: string) => call<RecipientFiles>("POST", `/api/s/${encodeURIComponent(tk)}/ack`),
   recipientFiles: (tk: string) => call<RecipientFiles>("GET", `/api/s/${encodeURIComponent(tk)}/files`),
   requests: () => call<UploadRequest[]>("GET", "/api/requests"),
   request: (id: string) => call<UploadRequestDetail>("GET", `/api/requests/${id}`),
@@ -214,6 +217,7 @@ export const api = {
   reinviteVendor: (id: string) => call<void>("POST", `/api/vendors/${id}/reinvite`),
   setVendorExpiry: (id: string, expires_at: string) => call<void>("PATCH", `/api/vendors/${id}`, { expires_at }),
   vendorShares: () => call<VendorShareSummary[]>("GET", "/api/vendor/shares"),
+  vendorShareAck: (id: string) => call<RecipientFiles>("POST", `/api/vendor/shares/${encodeURIComponent(id)}/ack`),
   vendorShareFiles: (id: string) => call<RecipientFiles>("GET", `/api/vendor/shares/${encodeURIComponent(id)}`),
   vendorRecipients: () => call<VendorTarget[]>("GET", "/api/vendor/recipients"),
   vendorUploads: () => call<VendorUploadInfo[]>("GET", "/api/vendor/uploads"),

@@ -43,6 +43,7 @@ export default function ShareDialog({ fileIds, files = [], onClose, notReady = f
   const [maxViews, setMaxViews] = useState("");
   const [ips, setIps] = useState("");
   const [message, setMessage] = useState("");
+  const [ack, setAck] = useState<string | null>(null); // null = no confirmation asked for
   const [err, setErr] = useState<{ field: string; msg: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [blocked, setBlocked] = useState<string[]>([]);
@@ -82,6 +83,7 @@ export default function ShareDialog({ fileIds, files = [], onClose, notReady = f
         max_views: maxViews === "" ? null : Number(maxViews),
         ip_allow: lines(ips),
         message,
+        ...(ack?.trim() ? { ack_text: ack } : {}),
       });
       nav(`/shares/${r.id}`);
     } catch (e) {
@@ -130,6 +132,11 @@ export default function ShareDialog({ fileIds, files = [], onClose, notReady = f
           <textarea rows={3} maxLength={2000} value={message} onChange={(e) => setMessage(e.target.value)} />
           {fieldErr("message")}
         </label>
+        <label className="check"><input type="checkbox" checked={ack !== null} onChange={(e) => setAck(e.target.checked ? t("share.ackDefault") : null)} />{t("share.ackAsk")}</label>
+        {ack !== null && <label>{t("share.ackText")}
+          <textarea rows={4} required maxLength={2000} value={ack} onChange={(e) => setAck(e.target.value)} />
+          {fieldErr("ack_text")}
+        </label>}
         <div>
           <button type="submit" disabled={busy}>{t("share.submit")}</button>{" "}
           <button type="button" onClick={onClose}>{t("share.cancel")}</button>

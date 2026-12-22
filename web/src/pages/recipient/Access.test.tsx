@@ -273,3 +273,17 @@ test("neither View nor Download available shows the no-actions note", async () =
   renderPage();
   expect(await screen.findByText(i18n.t("recipient.noActions"))).toBeTruthy();
 });
+
+test("a text to agree to hides the files until it is confirmed", async () => {
+  const f = vi.fn(async (url: string, _i?: RequestInit) => json(200, url.endsWith("/ack") ? filesBody : { message: "", expires_at: "2030-01-01T00:00:00Z", ack_text: "Keep it secret", files: [] }));
+  vi.stubGlobal("fetch", f);
+  renderPage();
+  expect(await screen.findByText("Keep it secret")).toBeTruthy();
+  const go = screen.getByRole("button", { name: "Confirm and show the files" }) as HTMLButtonElement;
+  expect(go.disabled).toBe(true);
+  fireEvent.click(screen.getByLabelText("I have read this and agree"));
+  fireEvent.click(go);
+  expect(await screen.findByText("a.pdf")).toBeTruthy();
+  expect(screen.queryByText("Keep it secret")).toBeNull();
+  expect(f).toHaveBeenCalledWith("/api/s/tok/ack", expect.objectContaining({ method: "POST" }));
+});

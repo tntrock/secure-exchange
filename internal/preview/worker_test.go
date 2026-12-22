@@ -17,6 +17,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/tntrock/secure-exchange/internal/config"
+	"github.com/tntrock/secure-exchange/internal/db/testdb"
 	"github.com/tntrock/secure-exchange/internal/sxcrypto"
 )
 
@@ -47,7 +48,7 @@ func (e *itemEnv) storeFile(t *testing.T, name string, plain []byte, kind Kind) 
 }
 
 func (e *itemEnv) worker(t *testing.T) *Worker {
-	return &Worker{Pool: e.pool, Store: e.store, Keys: e.keys, Sandbox: Sandbox{Root: t.TempDir()},
+	return &Worker{Pool: testdb.Worker(t, e.pool), Store: e.store, Keys: e.keys, Sandbox: Sandbox{Root: t.TempDir()},
 		Cfg: config.PreviewConfig{MaxBytes: 1 << 30, MaxPages: 5, DPI: 50}}
 }
 

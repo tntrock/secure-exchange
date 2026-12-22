@@ -59,7 +59,7 @@ cp .env.example .env
 `certs/` 會唯讀掛載進容器（放 LDAP／OIDC／syslog 的 CA 檔），用不到時可留空。接著：
 
 ```sh
-# 編輯 .env：SX_DOMAIN、POSTGRES_PASSWORD、SX_MASTER_KEYS、初始管理員
+# 編輯 .env：SX_DOMAIN、POSTGRES_PASSWORD、SX_WORKER_DB_PASSWORD、SX_MASTER_KEYS、初始管理員
 openssl rand -base64 32      # 輸出值填入 SX_MASTER_KEYS=1:<金鑰>
 docker compose pull
 docker compose up -d
@@ -113,6 +113,7 @@ SX_SMTP_TLS=starttls        # starttls（預設）、tls（隱式 TLS，通常�
 預覽由獨立的 **worker** 容器產生（`docker compose up -d` 會一併啟動）。它要以 LibreOffice、poppler 與 FFmpeg 處理不受信任的檔案，因此有以下隔離：
 
 - **無對外網路：** 只接內部網路 `backend`（與 PostgreSQL、app 相連）和 `scan`（與 clamav 相連），無法連上網際網路。
+- **最少的祕密與權限：** 環境變數只有它需要的項目（含主金鑰，但沒有 SMTP、LDAP、OIDC 或管理員密碼），並使用受限的資料庫帳號，讀不到密碼雜湊、登入工作階段與 token，也不能更改稽核紀錄。
 - **根檔案系統唯讀；** 解密後的檔案與中間檔只放在 `/work` 的 tmpfs（`SX_WORKER_TMP`，4 GiB），每個工作結束即刪除。產生的頁面與片段在儲存前一律加密。
 - **不使用 swap：** `memswap_limit` 等於 `mem_limit`，tmpfs 上的解密資料不會被換出到磁碟。若 `/work` 不是 tmpfs，worker 會拒絕啟動（`SX_WORKER_ALLOW_NON_TMPFS=1` 可略過此檢查，僅限開發使用）。
 - **資源上限：** 記憶體 6 GiB（含 4 GiB tmpfs）、2 顆 CPU、512 個 process；移除所有 capabilities、`no-new-privileges`、以 uid 65532 執行。每個外部程式都有逾時。
@@ -229,6 +230,8 @@ networks:
    ```sh
    docker compose create
    docker compose up -d postgres
+   # 備份檔內有這個帳號的授權；app 啟動時會補上密碼與權限
+   docker compose exec -T postgres psql -U sx -d sx -c 'CREATE ROLE sx_worker'
    docker compose exec -T postgres psql -U sx -d sx -v ON_ERROR_STOP=1 < sx.sql
    ```
 3. 還原 `sxdata` volume（或你的 S3 bucket）：

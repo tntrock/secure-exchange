@@ -96,6 +96,7 @@ cp .env.example .env
 |---|---|
 | `SX_DOMAIN` | 對外網域，例如 `files.example.com` |
 | `POSTGRES_PASSWORD` | 資料庫密碼，只能用英數字。可用 `openssl rand -hex 24` 產生 |
+| `SX_WORKER_DB_PASSWORD` | 預覽 worker 專用資料庫帳號的密碼，同樣只能用英數字，請另外產生一組 |
 | `SX_MASTER_KEYS` | 主金鑰，格式 `1:<金鑰>`。以 `openssl rand -base64 32` 產生 |
 | `SX_ACTIVE_KEY_ID` | 目前使用的金鑰編號，初次安裝填 `1` |
 | `SX_INIT_ADMIN_EMAIL` | 第一位管理員的 email |
@@ -141,6 +142,7 @@ docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
 |---|---|---|
 | `SX_DOMAIN` | （必填） | 對外網域 |
 | `POSTGRES_PASSWORD` | （必填） | 內建資料庫密碼 |
+| `SX_WORKER_DB_PASSWORD` | （compose 必填） | worker 專用資料庫帳號 `sx_worker` 的密碼。app 每次啟動時會建立這個帳號並重設密碼與權限，改完重新 `docker compose up -d` 即可。不用 compose 時可留空，自行管理帳號 |
 | `SX_HTTP_PORT`／`SX_HTTPS_PORT` | 80／443 | 主機對外埠 |
 | `SX_BASE_URL` | `https://${SX_DOMAIN}`（compose），可在 `.env` 覆寫 | 對外網址，用於信件連結與 OIDC 回呼。**不含 `SX_HTTPS_PORT`**，見下方說明 |
 | `SX_LISTEN` | `:8080` | 容器內監聽位址（compose 不需變更，Caddy 轉送到此） |
@@ -698,6 +700,8 @@ docker compose exec postgres psql -U sx -d sx -c \
 worker 會用 LibreOffice、poppler 與 FFmpeg 處理不受信任的檔案，因此被嚴格隔離：
 
 - 沒有對外網路，只能連到資料庫與內部服務。
+- 環境變數只有它需要的項目，拿不到 SMTP、LDAP、OIDC 或管理員密碼。主金鑰仍然需要，因為它要解密檔案。
+- 使用權限受限的資料庫帳號 `sx_worker`：讀不到密碼雜湊、登入工作階段與 token，也不能修改或刪除稽核紀錄。
 - 根檔案系統唯讀；解密後的檔案只放在 `/work` 的 tmpfs（4 GiB），每個工作結束就刪除。
 - 不使用 swap（`memswap_limit` 等於 `mem_limit`），解密資料不會被換出到磁碟。`/work` 不是 tmpfs 時 worker 會拒絕啟動。
 - 記憶體 6 GiB（含 4 GiB tmpfs）、2 顆 CPU、512 個 process，移除所有 capabilities，以非 root 使用者執行，每個外部程式都有逾時。
@@ -843,6 +847,8 @@ docker compose exec postgres psql -U sx -d sx -c \
    ```sh
    docker compose create
    docker compose up -d postgres
+   # 備份檔內有這個帳號的授權；app 啟動時會補上密碼與權限
+   docker compose exec -T postgres psql -U sx -d sx -c 'CREATE ROLE sx_worker'
    docker compose exec -T postgres psql -U sx -d sx -v ON_ERROR_STOP=1 < sx.sql
    ```
 3. 還原檔案資料：
@@ -912,6 +918,7 @@ curl -fsS <SX_BASE_URL>/healthz     # 應回傳 ok
 | 預覽一直「處理中」 | 查看 `docker compose logs worker`；確認 worker 在執行且有足夠記憶體。 |
 | 預覽顯示「檔案過大無法預覽」 | 超過預覽上限或寫滿 `/work`，見[線上預覽 worker](#10-線上預覽-worker)。 |
 | 下載出現「檔案準備中，請稍後再試」 | 加浮水印的版本需要預覽完成，等預覽完成即可。 |
+| worker 記錄一直出現 `waiting for the app to prepare the database` | app 尚未啟動完成，或 `.env` 的 `SX_WORKER_DB_PASSWORD` 改過後只重啟了 worker。查看 `docker compose logs app`，並執行 `docker compose up -d`。 |
 | worker 拒絕啟動，提到 tmpfs | `/work` 不是 tmpfs。請使用專案附的 `docker-compose.yml`。 |
 | 檔案無法解密 | `SX_MASTER_KEYS` 與備份時不同，或移除了仍在使用的舊金鑰。 |
 | 使用者被「嘗試次數過多」擋下 | 登入與驗證碼有每 IP 速率限制，稍等幾分鐘即會解除。 |

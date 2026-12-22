@@ -82,6 +82,11 @@ func serve(ctx context.Context) error {
 		return err
 	}
 	defer pool.Close()
+	if cfg.WorkerDBPassword != "" {
+		if err := db.GrantWorker(ctx, pool, cfg.WorkerDBPassword); err != nil {
+			return err
+		}
+	}
 	users := auth.NewUsers(pool, keys)
 	if err := users.EnsureInitialAdmin(ctx, cfg.InitAdminEmail, cfg.InitAdminPassword); err != nil {
 		return fmt.Errorf("initial admin: %w", err)
@@ -201,7 +206,7 @@ func worker(ctx context.Context) error {
 			return fmt.Errorf("SX_WORKER_TMP: %w (set SX_WORKER_ALLOW_NON_TMPFS=1 only for development)", err)
 		}
 	}
-	pool, err := db.Open(ctx, cfg.DatabaseURL)
+	pool, err := db.OpenWorker(ctx, cfg.DatabaseURL)
 	if err != nil {
 		return err
 	}

@@ -67,6 +67,7 @@ type Config struct {
 	Listen            string
 	BaseURL           string
 	DatabaseURL       string
+	WorkerDBPassword  string // web only: password given to the worker's database role; empty = not managed
 	MasterKeys        string
 	ActiveKeyID       int
 	Storage           string // "local" or "s3"
@@ -125,6 +126,7 @@ func load(getenv func(string) string, worker bool) (*Config, error) {
 		Listen:            get("SX_LISTEN", ":8080"),
 		BaseURL:           req("SX_BASE_URL"),
 		DatabaseURL:       req("SX_DATABASE_URL"),
+		WorkerDBPassword:  get("SX_WORKER_DB_PASSWORD", ""),
 		MasterKeys:        req("SX_MASTER_KEYS"),
 		Storage:           get("SX_STORAGE", "local"),
 		StorageDir:        get("SX_STORAGE_DIR", "/data/blobs"),

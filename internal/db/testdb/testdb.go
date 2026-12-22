@@ -55,3 +55,23 @@ func New(t *testing.T) *pgxpool.Pool {
 	t.Cleanup(pool.Close) // runs before the schema drop (LIFO)
 	return pool
 }
+
+// WorkerPassword is the same everywhere: the role is shared by all tests running against the server.
+const WorkerPassword = "worker-test-pw"
+
+// Worker returns a second pool on pool's schema, logged in as the preview worker's restricted role.
+func Worker(t *testing.T, pool *pgxpool.Pool) *pgxpool.Pool {
+	t.Helper()
+	ctx := context.Background()
+	if err := db.GrantWorker(ctx, pool, WorkerPassword); err != nil {
+		t.Fatal(err)
+	}
+	cfg := pool.Config()
+	cfg.ConnConfig.User, cfg.ConnConfig.Password = db.WorkerRole, WorkerPassword
+	w, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(w.Close)
+	return w
+}

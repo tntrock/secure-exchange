@@ -44,6 +44,7 @@ type ValidationError struct{ Field, Code string }
 func (e *ValidationError) Error() string { return "share: " + e.Field + ": " + e.Code }
 
 type Share struct {
+	URL            string // only from Create with NoInvitation; otherwise the link goes to the recipients alone
 	ID, OwnerID    uuid.UUID
 	OwnerName      string
 	OwnerEmail     string
@@ -89,6 +90,7 @@ type CreateInput struct {
 	Message       string
 	AckText       string
 	VendorIDs     []uuid.UUID
+	NoInvitation  bool // the caller passes the link on
 }
 
 type Service struct {
@@ -153,9 +155,9 @@ func (s *Service) recipients(ctx context.Context, emails []string, vendorIDs []u
 }
 
 // addRecipients inserts recipient rows, skipping any already on the share, and queues each new one its
-// invitation: the link for an address, a pointer to the signed-in list for a vendor.
+// invitation unless invite is false: the link for an address, a pointer to the signed-in list for a vendor.
 func (s *Service) addRecipients(ctx context.Context, tx pgx.Tx, shareID uuid.UUID, emails []string, vendors []*auth.User,
-	link, sender, message string, expires time.Time) ([]Recipient, error) {
+	link, sender, message string, expires time.Time, invite bool) ([]Recipient, error) {
 	rows := make([]Recipient, 0, len(emails)+len(vendors))
 	for _, e := range emails {
 		rows = append(rows, Recipient{ID: uuid.New(), Email: e})
@@ -192,6 +194,9 @@ func (s *Service) addRecipients(ctx context.Context, tx pgx.Tx, shareID uuid.UUI
 			continue
 		}
 		added = append(added, r)
+		if !invite {
+			continue
+		}
 		m := mail.Message{To: r.Email, Subject: subject, Body: body}
 		if r.VendorID != nil {
 			m.Subject, m.Body = vSubject, vBody
@@ -301,13 +306,17 @@ func (s *Service) Create(ctx context.Context, owner *auth.User, in CreateInput) 
 	if _, err := tx.Exec(ctx, `INSERT INTO share_files (share_id, file_id) SELECT $1, unnest($2::uuid[])`, id, fileIDs); err != nil {
 		return nil, err
 	}
-	if _, err := s.addRecipients(ctx, tx, id, emails, vendors, s.baseURL+"/s/"+token, senderName(owner), in.Message, in.ExpiresAt); err != nil {
+	if _, err := s.addRecipients(ctx, tx, id, emails, vendors, s.baseURL+"/s/"+token, senderName(owner), in.Message, in.ExpiresAt, !in.NoInvitation); err != nil {
 		return nil, err
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return nil, err
 	}
-	return s.Get(ctx, owner.ID, id)
+	sh, err := s.Get(ctx, owner.ID, id)
+	if err == nil && in.NoInvitation {
+		sh.URL = s.baseURL + "/s/" + token
+	}
+	return sh, err
 }
 
 // checkLimits validates an expiry and a view cap against the rules.
@@ -577,7 +586,7 @@ func (s *Service) AddRecipients(ctx context.Context, owner *auth.User, shareID u
 	if err != nil {
 		return nil, err
 	}
-	added, err := s.addRecipients(ctx, tx, shareID, emails, vendors, s.baseURL+"/s/"+string(tok), senderName(owner), message, expires)
+	added, err := s.addRecipients(ctx, tx, shareID, emails, vendors, s.baseURL+"/s/"+string(tok), senderName(owner), message, expires, true)
 	if err != nil {
 		return nil, err
 	}

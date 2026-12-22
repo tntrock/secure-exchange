@@ -56,6 +56,7 @@ type Deps struct {
 	LDAPRecheck    time.Duration // how often an LDAP session is re-read from the directory (default 15m)
 	OIDC           OIDCProvider  // nil when OIDC login is off
 	OIDCLabel      string        // login button text (SX_OIDC_BUTTON_TEXT), may be empty
+	OutlookURL     string        // this site's address for the Outlook add-in, "" when the add-in is off
 	Version        string        // build version, shown to admins in /api/me
 }
 
@@ -229,6 +230,10 @@ func (s *server) routes() *http.ServeMux {
 	mux.Handle("POST /api/me/totp/setup", s.requireAccount(localOnly(s.totpSetup)))
 	mux.Handle("POST /api/me/totp/enable", s.requireAccount(localOnly(s.totpEnable)))
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) { writeJSON(w, http.StatusNotFound, errBody("not_found")) })
+	if s.OutlookURL != "" {
+		mux.HandleFunc("GET /outlook/manifest.xml", s.outlookManifest)
+		mux.HandleFunc("GET /outlook/pane", s.outlookPane)
+	}
 	mux.Handle("/", webui.Handler())
 	if s.Uploads != nil {
 		mux.Handle("/api/uploads/", s.userOrToken(apitoken.FilesWrite, s.Uploads.ServeHTTP))

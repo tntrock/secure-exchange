@@ -900,6 +900,29 @@ docker compose exec app /secure-exchange webhook-test
 - 極少數情況下同一事件可能送兩次。
 - 不會跟隨重新導向。跨網路請使用 `https://`。
 
+### 11.3 Outlook 外掛
+
+員工在 Outlook 寫信時，可把附件換成本系統的安全連結。收件人與信件的「收件者、副本、密件副本」相同，開啟時一樣要輸入驗證碼。
+
+**開啟方式**
+
+1. 在 `.env` 設定 `SX_OUTLOOK_ADDIN=true`（`SX_BASE_URL` 必須是 https），執行 `docker compose up -d`。
+2. 在「規則」頁開放個人 API token（最長有效天數大於 0）。外掛以員工自己的 token 登入。
+3. 從 `https://您的網址/outlook/manifest.xml` 下載資訊清單，在 Microsoft 365 系統管理中心的「整合式應用程式」上傳，並選擇要給哪些人。
+
+| 環境 | 可用功能 |
+|---|---|
+| Exchange Online（Microsoft 365） | 讀取信件附件、放入連結、移除附件 |
+| Exchange Server（內部部署） | 不能讀取附件，要在窗格裡選擇檔案；網頁版 Outlook 會擋下窗格，需使用桌面版 |
+
+**開啟前請了解**
+
+- 員工的電腦要能連到本系統，以及 `officeapis.public.onecdn.static.microsoft`。微軟規定外掛須從那裡載入 `office.js`。這支程式只在 `/outlook/pane` 這一頁執行，但與本系統同網址，因此等於信任微軟提供的這支程式。
+- 只有 `/outlook/pane` 允許被 Outlook 網頁版內嵌，其他頁面維持禁止。
+- token 存在該員工的瀏覽器或 Outlook 中。停用帳號、刪除 token 或 token 到期後，外掛立即無法使用。
+- 外掛建立的分享不寄邀請信，稽核紀錄 `share.create` 的 `detail.invited` 為 `false`。
+- 若「規則」禁止下載或強制浮水印，外掛會照規則建立分享。
+
 ## 12. 電子郵件
 
 邀請信、驗證碼與通知都靠 SMTP 寄出，**沒設定 `SX_SMTP_HOST` 與 `SX_SMTP_FROM` 時系統不會啟動**。

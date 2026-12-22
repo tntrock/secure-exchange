@@ -262,6 +262,20 @@ Click "Settings" at the top (`/settings`). In the "Email notifications" section 
 
 Virus alerts and scan-error emails are **always sent** and cannot be turned off. The Settings page also has a link to "Two-factor authentication".
 
+### Sending a secure link from Outlook
+
+If your administrator provides the Outlook add-in, you can replace attachments with a secure link while writing a message:
+
+1. Add the recipients and attachments, then click "Send as secure link". A pane opens on the right.
+2. The first time, click "Create a token", make one with the permissions `files:read`, `files:write` and `shares:write`, and paste it.
+3. Tick the attachments to replace. You can also choose files directly, which suits files over the mail size limit. Then choose how many days the link is valid.
+4. Put the cursor where the link should appear and click "Replace with link". The add-in uploads the files, inserts the link and removes the attachments. Selected text is replaced.
+5. Check the message and send it as usual.
+
+- Only the recipients at the moment you click can open the link. Add anyone else under "My shares".
+- For a group mailbox or distribution list, the code goes to the group's address, and that address must be entered when opening the link.
+- The files and the share are the same as those made on the website, and can be changed or revoked under "My shares". The share exists even if you never send the message.
+
 ### API tokens and the sxcli command-line tool
 
 If your administrator allows it, a script (a nightly backup, say) can upload, download or share files as you, without knowing your password.

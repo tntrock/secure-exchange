@@ -560,3 +560,17 @@ func TestLoadWebhook(t *testing.T) {
 		}
 	}
 }
+
+func TestOutlookAddIn(t *testing.T) {
+	for _, c := range []struct {
+		value, base string
+		on, ok      bool
+	}{{"", "https://x.example.com", false, true}, {"true", "https://x.example.com", true, true}, {"yes", "https://x.example.com", false, false}, {"true", "http://x.example.com", false, false}} {
+		m := required()
+		m["SX_OUTLOOK_ADDIN"], m["SX_BASE_URL"] = c.value, c.base
+		cfg, err := Load(env(m))
+		if (err == nil) != c.ok || c.ok && cfg.OutlookAddIn != c.on {
+			t.Fatalf("%+v: %v", c, err)
+		}
+	}
+}

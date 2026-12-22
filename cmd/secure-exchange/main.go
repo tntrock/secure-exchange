@@ -157,8 +157,13 @@ func serve(ctx context.Context) error {
 	go auditLog.RunAnchor(ctx, time.Minute, alerts.AuditLost)
 	reports := report.New(pool, outbox, siteRules, strings.TrimRight(cfg.BaseURL, "/"))
 	go reports.Run(ctx, time.Hour)
+	var outlookURL string
+	if cfg.OutlookAddIn {
+		outlookURL = strings.TrimRight(cfg.BaseURL, "/")
+	}
 	handler := httpapi.NewServer(httpapi.Deps{
-		LDAP: dir, Version: version,
+		OutlookURL: outlookURL,
+		LDAP:       dir, Version: version,
 		OIDC: oidcp, OIDCLabel: cfg.OIDC.ButtonText,
 		Users: users, Sessions: sessions, Audit: auditLog,
 		Pool: pool, Keys: keys, Store: store, Shares: share.NewService(pool, outbox, keys, cfg.BaseURL, siteRules),

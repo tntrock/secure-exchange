@@ -32,6 +32,13 @@ type SyslogConfig struct {
 	Addr, Transport, CAFile string // Transport: "udp", "tcp" or "tls"
 }
 
+// WebhookConfig is where new uploads, scan results, form responses and alerts are announced; an empty URL disables it.
+type WebhookConfig struct {
+	URL, Format, Secret string          // Format: "json", "slack" or "teams"
+	Events              map[string]bool // "upload", "scan", "form", "alert"
+	Details             bool            // include file names, form titles and addresses
+}
+
 // LDAPConfig is the AD/LDAP login directory; an empty URL disables it.
 type LDAPConfig struct {
 	URL, CAFile, BindDN, BindPassword, BaseDN string
@@ -81,6 +88,7 @@ type Config struct {
 	InitAdminPassword string
 	SMTP              SMTPConfig
 	Syslog            SyslogConfig
+	Webhook           WebhookConfig
 	LDAP              LDAPConfig
 	OIDC              OIDCConfig
 	ShareMaxDays      int
@@ -151,6 +159,8 @@ func load(getenv func(string) string, worker bool) (*Config, error) {
 			From:     web("SX_SMTP_FROM"),
 			TLS:      get("SX_SMTP_TLS", "starttls"),
 		},
+		Webhook: WebhookConfig{URL: get("SX_WEBHOOK_URL", ""), Format: get("SX_WEBHOOK_FORMAT", "json"), Secret: get("SX_WEBHOOK_SECRET", ""),
+			Events: map[string]bool{}, Details: get("SX_WEBHOOK_DETAILS", "false") == "true"},
 		Syslog: SyslogConfig{Addr: get("SX_SYSLOG_ADDR", ""), Transport: get("SX_SYSLOG_TRANSPORT", "tls"), CAFile: get("SX_SYSLOG_CA", "")},
 		LDAP: LDAPConfig{
 			URL:          get("SX_LDAP_URL", ""),
@@ -294,6 +304,28 @@ func load(getenv func(string) string, worker bool) (*Config, error) {
 				bad("SX_SYSLOG_CA", errors.New("only used with SX_SYSLOG_TRANSPORT=tls"))
 			} else if _, err := CertPool(c.Syslog.CAFile); err != nil {
 				bad("SX_SYSLOG_CA", err)
+			}
+		}
+		if c.Webhook.URL != "" {
+			// the URL itself is not repeated: chat systems put their secret in it
+			if u, err := url.Parse(c.Webhook.URL); err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
+				bad("SX_WEBHOOK_URL", errors.New("must be an https or http address"))
+			}
+			switch c.Webhook.Format {
+			case "json", "slack", "teams":
+			default:
+				bad("SX_WEBHOOK_FORMAT", fmt.Errorf("%q must be json, slack or teams", c.Webhook.Format))
+			}
+			if v := get("SX_WEBHOOK_DETAILS", "false"); v != "true" && v != "false" {
+				bad("SX_WEBHOOK_DETAILS", fmt.Errorf("%q must be true or false", v))
+			}
+			for _, e := range strings.Split(get("SX_WEBHOOK_EVENTS", "upload,scan,form,alert"), ",") {
+				switch e = strings.TrimSpace(e); e {
+				case "upload", "scan", "form", "alert":
+					c.Webhook.Events[e] = true
+				default:
+					bad("SX_WEBHOOK_EVENTS", fmt.Errorf("%q must be upload, scan, form or alert", e))
+				}
 			}
 		}
 		if c.LDAP.URL != "" {

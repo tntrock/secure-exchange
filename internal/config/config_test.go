@@ -539,3 +539,24 @@ func TestLoadOIDC(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestLoadWebhook(t *testing.T) {
+	m := required()
+	m["SX_WEBHOOK_URL"] = "https://hooks.example.com/TOKEN"
+	c, err := Load(env(m))
+	if err != nil || c.Webhook.Format != "json" || len(c.Webhook.Events) != 4 || c.Webhook.Details {
+		t.Fatalf("default: %+v %v", c, err)
+	}
+	m["SX_WEBHOOK_FORMAT"], m["SX_WEBHOOK_EVENTS"], m["SX_WEBHOOK_DETAILS"] = "teams", "form, alert", "true"
+	if c, err := Load(env(m)); err != nil || c.Webhook.Format != "teams" || !c.Webhook.Events["alert"] || c.Webhook.Events["scan"] || !c.Webhook.Details {
+		t.Fatalf("%+v %v", c, err)
+	}
+	for k, v := range map[string]string{"SX_WEBHOOK_URL": "ftp://TOKEN", "SX_WEBHOOK_FORMAT": "xml", "SX_WEBHOOK_EVENTS": "scan,login", "SX_WEBHOOK_DETAILS": "yes"} {
+		m := required()
+		m["SX_WEBHOOK_URL"] = "https://hooks.example.com/TOKEN"
+		m[k] = v
+		if _, err := Load(env(m)); err == nil || !strings.Contains(err.Error(), k) || strings.Contains(err.Error(), "TOKEN") {
+			t.Fatalf("%s=%s: %v", k, v, err)
+		}
+	}
+}

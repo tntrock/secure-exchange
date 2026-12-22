@@ -19,6 +19,7 @@
 10. [線上預覽 worker](#10-線上預覽-worker)
 11. [稽核紀錄](#11-稽核紀錄)
     - [11.1 轉送到 SIEM（syslog）](#111-轉送到-siemsyslog)
+    - [11.2 通知其他系統（Webhook）](#112-通知其他系統webhook)
 12. [電子郵件](#12-電子郵件)
 13. [備份與還原](#13-備份與還原)
 14. [主金鑰輪替](#14-主金鑰輪替)
@@ -220,7 +221,7 @@ networks:
 
 ### 稽核轉送
 
-`SX_SYSLOG_ADDR`、`SX_SYSLOG_TRANSPORT`、`SX_SYSLOG_CA` 見[轉送到 SIEM](#111-轉送到-siemsyslog)。
+`SX_SYSLOG_ADDR`、`SX_SYSLOG_TRANSPORT`、`SX_SYSLOG_CA` 見[轉送到 SIEM](#111-轉送到-siemsyslog)；`SX_WEBHOOK_*` 見[通知其他系統](#112-通知其他系統webhook)。
 
 ### 網域登入（LDAP/AD）
 
@@ -846,6 +847,45 @@ worker 會用 LibreOffice、poppler 與 FFmpeg 處理不受信任的檔案，因
 - UDP 無法確認送達，可能靜默丟失；正式環境建議使用 `tls`。
 - 使用 UDP 時，單筆稽核紀錄超過約 64 KB 就無法送出，轉送會卡在該筆並出現警示；有此疑慮請改用 TCP 或 `tls`。
 - 轉送持續失敗超過 15 分鐘時，管理介面頂端會出現警示橫幅。
+
+### 11.2 通知其他系統（Webhook）
+
+有外部上傳、掃毒結果、表單回覆或異常警示時，自動通知 Teams、Slack 或自家系統。可設定一個目的地；要送到多處，請由收到通知的系統再轉發。
+
+| 變數 | 預設 | 說明 |
+|---|---|---|
+| `SX_WEBHOOK_URL` | 空（關閉） | 接收通知的網址。**請視為密碼保管**：拿到網址的人就能在您的頻道發訊息 |
+| `SX_WEBHOOK_FORMAT` | `json` | `json`（自家程式）、`slack`（Mattermost、Rocket.Chat 也適用）或 `teams` |
+| `SX_WEBHOOK_EVENTS` | `upload,scan,form,alert` | 要通知的事件，以逗號分隔 |
+| `SX_WEBHOOK_DETAILS` | `false` | `true` 時附上檔名、表單標題、電子郵件與病毒名稱。這些內容會離開本系統，開啟前請確認貴組織允許 |
+| `SX_WEBHOOK_SECRET` | 空 | 設定後每個請求都會簽章，供接收端確認來源 |
+
+設定後執行 `docker compose up -d`，再送一則測試通知：
+
+```sh
+docker compose exec app /secure-exchange webhook-test
+```
+
+**取得網址**：Slack 建立 Incoming Webhook；Teams 在頻道的「工作流程」選擇收到 webhook 要求時張貼到頻道的範本（格式用 `teams`）。
+
+| 事件 | `event` | 何時送出 |
+|---|---|---|
+| `upload` | `file.uploaded` | 廠商或上傳請求的上傳者傳完一個檔案（員工自己的上傳不通知；表單附件由 `form` 通知） |
+| `scan` | `file.scanned` | 掃毒完成；`result` 為 `clean`、`infected`、`skipped` 或 `error` |
+| `form` | `form.submitted` | 收到一份表單回覆 |
+| `alert` | `alert.raised` | 出現[異常警示](#異常警示) |
+
+**`json` 格式**：`id`（稽核紀錄編號，可用來去重）、`event`、`at`、`text`、`url`、`target`（檔案、表單或警示的 ID）、`result`，以及開啟詳細資料時的 `actor`、`name`、`detail`。
+
+**驗證簽章**：以 `SX_WEBHOOK_SECRET` 對「`X-SX-Timestamp` 的值 + `.` + 原始請求本文」計算 HMAC-SHA256，十六進位結果應等於 `X-SX-Signature` 的 `sha256=` 之後的內容；並請拒絕時間差超過 5 分鐘的請求。
+
+**行為與限制**：
+
+- 只通知啟用之後發生的事件，通常在幾秒內送出。
+- 目的地沒有回應時會依序重試（間隔逐漸拉長到 5 分鐘），恢復後補送 24 小時內的事件，更早的不再送。失敗會記在 app 的記錄檔（`webhook:`）。
+- 目的地以 400、413 或 422 拒絕某則通知時，略過該則並繼續。
+- 極少數情況下同一事件可能送兩次。
+- 不會跟隨重新導向。跨網路請使用 `https://`。
 
 ## 12. 電子郵件
 

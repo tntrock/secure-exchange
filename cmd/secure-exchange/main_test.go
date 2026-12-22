@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"encoding/base64"
+	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"strings"
@@ -70,4 +72,21 @@ func TestRunRotateKeys(t *testing.T) {
 func testURL(t *testing.T) string {
 	t.Helper()
 	return os.Getenv("SX_TEST_DATABASE_URL")
+}
+
+func TestRunWebhookTest(t *testing.T) {
+	var got int
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { got++; w.WriteHeader(http.StatusAccepted) }))
+	defer ts.Close()
+	for k, v := range map[string]string{"SX_DATABASE_URL": "postgres://unused/x", "SX_BASE_URL": "https://sx.example.com", "SX_MASTER_KEYS": "1:" + key(1),
+		"SX_ACTIVE_KEY_ID": "1", "SX_SMTP_HOST": "smtp.example", "SX_SMTP_FROM": "noreply@sx.example.com"} {
+		t.Setenv(k, v)
+	}
+	if code := run(context.Background(), []string{"webhook-test"}); code != 1 || got != 0 {
+		t.Fatalf("without a URL: exit %d, %d requests", code, got)
+	}
+	t.Setenv("SX_WEBHOOK_URL", ts.URL)
+	if code := run(context.Background(), []string{"webhook-test"}); code != 0 || got != 1 {
+		t.Fatalf("exit %d, %d requests", code, got)
+	}
 }

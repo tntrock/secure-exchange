@@ -13,6 +13,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/tntrock/secure-exchange/internal/account"
 	"github.com/tntrock/secure-exchange/internal/alert"
 	"github.com/tntrock/secure-exchange/internal/apitoken"
@@ -36,6 +38,7 @@ import (
 	"github.com/tntrock/secure-exchange/internal/syslogfwd"
 	"github.com/tntrock/secure-exchange/internal/upload"
 	"github.com/tntrock/secure-exchange/internal/vendor"
+	"github.com/tntrock/secure-exchange/internal/webhook"
 )
 
 // version is set at build time: -ldflags "-X main.version=1.0.0".
@@ -55,7 +58,7 @@ func run(ctx context.Context, args []string) int {
 	if len(args) > 0 {
 		cmd = args[0]
 	}
-	cmds := map[string]func(context.Context) error{"serve": serve, "rotate-keys": rotateKeys, "worker": worker}
+	cmds := map[string]func(context.Context) error{"serve": serve, "rotate-keys": rotateKeys, "worker": worker, "webhook-test": webhookTest}
 	f, ok := cmds[cmd]
 	if !ok {
 		fmt.Fprintf(os.Stderr, "unknown command %q\n", cmd)
@@ -126,6 +129,9 @@ func serve(ctx context.Context) error {
 		host, _ := os.Hostname()
 		go (&syslogfwd.Forwarder{Pool: pool, Cfg: cfg.Syslog, Host: host}).Run(ctx)
 	}
+	if cfg.Webhook.URL != "" {
+		go newWebhook(cfg, pool).Run(ctx)
+	}
 	var dir httpapi.Directory // stays a nil interface when LDAP is off
 	if cfg.LDAP.URL != "" {
 		if cfg.LDAP.TLSInsecure {
@@ -182,6 +188,26 @@ func serve(ctx context.Context) error {
 	if err := srv.Shutdown(sctx); err != nil && !errors.Is(err, http.ErrServerClosed) { //nolint:contextcheck // see above
 		return err
 	}
+	return nil
+}
+
+func newWebhook(cfg *config.Config, pool *pgxpool.Pool) *webhook.Sender {
+	return &webhook.Sender{Pool: pool, Cfg: cfg.Webhook, BaseURL: strings.TrimRight(cfg.BaseURL, "/")}
+}
+
+// webhookTest sends one made-up event with the settings of the running container.
+func webhookTest(ctx context.Context) error {
+	cfg, err := config.Load(os.Getenv)
+	if err != nil {
+		return err
+	}
+	if cfg.Webhook.URL == "" {
+		return errors.New("SX_WEBHOOK_URL is not set")
+	}
+	if err := newWebhook(cfg, nil).Test(ctx); err != nil {
+		return err
+	}
+	slog.Info("webhook: test notification accepted by the target")
 	return nil
 }
 

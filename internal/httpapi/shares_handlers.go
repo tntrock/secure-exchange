@@ -123,6 +123,7 @@ func (s *server) createShare(w http.ResponseWriter, r *http.Request) {
 		Message       string      `json:"message"`
 		AckText       string      `json:"ack_text"`
 		VendorIDs     []uuid.UUID `json:"vendor_ids"`
+		NoInvitation  bool        `json:"no_invitation"`
 	}
 	if !readJSONMax(w, r, &in, 64<<10) {
 		return
@@ -139,13 +140,17 @@ func (s *server) createShare(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sh, err := s.Shares.Create(r.Context(), u, share.CreateInput{FileIDs: in.FileIDs, Emails: in.Emails, AllowDownload: in.AllowDownload,
-		Watermark: in.Watermark, ExpiresAt: in.ExpiresAt, MaxViews: in.MaxViews, IPAllow: in.IPAllow, Message: in.Message, AckText: in.AckText, VendorIDs: in.VendorIDs})
+		Watermark: in.Watermark, ExpiresAt: in.ExpiresAt, MaxViews: in.MaxViews, IPAllow: in.IPAllow, Message: in.Message, AckText: in.AckText, VendorIDs: in.VendorIDs, NoInvitation: in.NoInvitation})
 	if err != nil {
 		shareErr(w, err)
 		return
 	}
-	s.record(r, s.shareEvent(u, audit.ActShareCreate, sh.ID, map[string]any{"recipient_count": len(sh.Recipients), "file_count": len(sh.Files)}))
-	writeJSON(w, http.StatusCreated, shareDetail(sh, rl))
+	s.record(r, s.shareEvent(u, audit.ActShareCreate, sh.ID, map[string]any{"recipient_count": len(sh.Recipients), "file_count": len(sh.Files), "invited": !in.NoInvitation}))
+	out := shareDetail(sh, rl)
+	if sh.URL != "" {
+		out["url"] = sh.URL
+	}
+	writeJSON(w, http.StatusCreated, out)
 }
 
 // refuseUnmarkable answers 422 (or 500) and returns true when the policy blocks watermarked downloads of a file

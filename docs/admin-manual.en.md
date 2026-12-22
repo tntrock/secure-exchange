@@ -900,6 +900,29 @@ docker compose exec app /secure-exchange webhook-test
 - In rare cases an event is sent twice.
 - Redirects are not followed. Use `https://` across networks.
 
+### 11.3 Outlook add-in
+
+While writing a message in Outlook, staff can replace its attachments with a secure link to this system. The recipients are the message's To, Cc and Bcc, and they enter a code to open it as usual.
+
+**Turning it on**
+
+1. Set `SX_OUTLOOK_ADDIN=true` in `.env` (`SX_BASE_URL` must be https) and run `docker compose up -d`.
+2. Allow personal API tokens on the "Rules" page (maximum lifetime above 0). The add-in signs in with the employee's own token.
+3. Download the manifest from `https://your-address/outlook/manifest.xml`, upload it under "Integrated apps" in the Microsoft 365 admin center, and choose who gets it.
+
+| Environment | What works |
+|---|---|
+| Exchange Online (Microsoft 365) | Reading attachments, inserting the link, removing the attachments |
+| Exchange Server (on-premises) | Attachments cannot be read; files are chosen in the pane. Outlook on the web blocks the pane there, so use desktop Outlook |
+
+**Know before you turn it on**
+
+- Staff computers must reach this system and `officeapis.public.onecdn.static.microsoft`. Microsoft requires add-ins to load `office.js` from there. That script runs only on the page `/outlook/pane`, but at the same address as the rest of this system, so you are trusting the script Microsoft serves.
+- Only `/outlook/pane` may be framed, and only by Outlook on the web. All other pages still refuse it.
+- The token is kept in that employee's browser or Outlook. Disabling the account, deleting the token or its expiry stops the add-in at once.
+- Shares made by the add-in send no invitation; `share.create` in the audit log then has `detail.invited` set to `false`.
+- If the rules forbid downloads or force watermarks, the add-in creates the share accordingly.
+
 ## 12. Email
 
 Invitations, verification codes and notifications are all sent over SMTP, and **the system does not start unless `SX_SMTP_HOST` and `SX_SMTP_FROM` are set**.

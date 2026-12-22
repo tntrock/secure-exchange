@@ -89,6 +89,7 @@ type Config struct {
 	SMTP              SMTPConfig
 	Syslog            SyslogConfig
 	Webhook           WebhookConfig
+	OutlookAddIn      bool
 	LDAP              LDAPConfig
 	OIDC              OIDCConfig
 	ShareMaxDays      int
@@ -159,6 +160,7 @@ func load(getenv func(string) string, worker bool) (*Config, error) {
 			From:     web("SX_SMTP_FROM"),
 			TLS:      get("SX_SMTP_TLS", "starttls"),
 		},
+		OutlookAddIn: get("SX_OUTLOOK_ADDIN", "false") == "true",
 		Webhook: WebhookConfig{URL: get("SX_WEBHOOK_URL", ""), Format: get("SX_WEBHOOK_FORMAT", "json"), Secret: get("SX_WEBHOOK_SECRET", ""),
 			Events: map[string]bool{}, Details: get("SX_WEBHOOK_DETAILS", "false") == "true"},
 		Syslog: SyslogConfig{Addr: get("SX_SYSLOG_ADDR", ""), Transport: get("SX_SYSLOG_TRANSPORT", "tls"), CAFile: get("SX_SYSLOG_CA", "")},
@@ -305,6 +307,11 @@ func load(getenv func(string) string, worker bool) (*Config, error) {
 			} else if _, err := CertPool(c.Syslog.CAFile); err != nil {
 				bad("SX_SYSLOG_CA", err)
 			}
+		}
+		if v := get("SX_OUTLOOK_ADDIN", "false"); v != "true" && v != "false" {
+			bad("SX_OUTLOOK_ADDIN", fmt.Errorf("%q must be true or false", v))
+		} else if c.OutlookAddIn && !strings.HasPrefix(c.BaseURL, "https://") {
+			bad("SX_OUTLOOK_ADDIN", errors.New("needs an https SX_BASE_URL"))
 		}
 		if c.Webhook.URL != "" {
 			// the URL itself is not repeated: chat systems put their secret in it

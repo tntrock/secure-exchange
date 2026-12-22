@@ -19,6 +19,7 @@ This manual is for administrators who deploy and operate the Secure Exchange sys
 10. [Online preview worker](#10-online-preview-worker)
 11. [Audit log](#11-audit-log)
     - [11.1 Forwarding to a SIEM (syslog)](#111-forwarding-to-a-siem-syslog)
+    - [11.2 Notifying other systems (webhook)](#112-notifying-other-systems-webhook)
 12. [Email](#12-email)
 13. [Backup and restore](#13-backup-and-restore)
 14. [Master key rotation](#14-master-key-rotation)
@@ -220,7 +221,7 @@ When you raise the limits, also adjust the worker's `/work` tmpfs and `mem_limit
 
 ### Audit forwarding
 
-For `SX_SYSLOG_ADDR`, `SX_SYSLOG_TRANSPORT` and `SX_SYSLOG_CA`, see [Forwarding to a SIEM](#111-forwarding-to-a-siem-syslog).
+For `SX_SYSLOG_ADDR`, `SX_SYSLOG_TRANSPORT` and `SX_SYSLOG_CA`, see [Forwarding to a SIEM](#111-forwarding-to-a-siem-syslog); for `SX_WEBHOOK_*`, see [Notifying other systems](#112-notifying-other-systems-webhook).
 
 ### Domain login (LDAP/AD)
 
@@ -846,6 +847,45 @@ It takes effect after a restart once configured.
 - UDP cannot confirm delivery and may silently drop records; `tls` is recommended for production.
 - With UDP, a single audit record larger than about 64 KB cannot be sent; forwarding then gets stuck on that record and a warning appears. If this is a concern, switch to TCP or `tls`.
 - When forwarding has been failing for more than 15 minutes, a warning banner appears at the top of the admin UI.
+
+### 11.2 Notifying other systems (webhook)
+
+Tells Teams, Slack or your own system about external uploads, scan results, form responses and alerts. One target can be set; to reach several, let the receiving system pass the message on.
+
+| Variable | Default | Description |
+|---|---|---|
+| `SX_WEBHOOK_URL` | empty (off) | Where to send. **Treat it like a password**: whoever has it can post to your channel |
+| `SX_WEBHOOK_FORMAT` | `json` | `json` (your own program), `slack` (also Mattermost and Rocket.Chat) or `teams` |
+| `SX_WEBHOOK_EVENTS` | `upload,scan,form,alert` | Which events to send, comma-separated |
+| `SX_WEBHOOK_DETAILS` | `false` | `true` adds file names, form titles, email addresses and virus names. These then leave this system; check that your organization allows it |
+| `SX_WEBHOOK_SECRET` | empty | When set, every request is signed so the receiver can check where it came from |
+
+Run `docker compose up -d` after setting it, then send a test notification:
+
+```sh
+docker compose exec app /secure-exchange webhook-test
+```
+
+**Getting a URL**: in Slack, create an incoming webhook; in Teams, open "Workflows" on the channel and pick the template that posts to a channel when a webhook request is received (use the `teams` format).
+
+| Event | `event` | Sent when |
+|---|---|---|
+| `upload` | `file.uploaded` | A vendor or an upload request's uploader finished a file (not for staff's own uploads; form attachments come under `form`) |
+| `scan` | `file.scanned` | A virus scan ended; `result` is `clean`, `infected`, `skipped` or `error` |
+| `form` | `form.submitted` | A form response came in |
+| `alert` | `alert.raised` | An [alert](#alerts) was raised |
+
+**`json` format**: `id` (audit record number, usable to drop duplicates), `event`, `at`, `text`, `url`, `target` (file, form or alert ID), `result`, and, with details on, `actor`, `name` and `detail`.
+
+**Checking the signature**: with `SX_WEBHOOK_SECRET`, compute the HMAC-SHA256 of the `X-SX-Timestamp` value + `.` + the raw request body; its hex form must equal what follows `sha256=` in `X-SX-Signature`. Also refuse requests more than 5 minutes off.
+
+**Behaviour and limits**:
+
+- Only events after it was turned on are sent, normally within seconds.
+- When the target does not answer, sending is retried in order (at growing intervals, up to 5 minutes). Once it is back, events of the last 24 hours are sent; older ones are dropped. Failures are in the app's log (`webhook:`).
+- When the target refuses one notification with 400, 413 or 422, that one is skipped.
+- In rare cases an event is sent twice.
+- Redirects are not followed. Use `https://` across networks.
 
 ## 12. Email
 

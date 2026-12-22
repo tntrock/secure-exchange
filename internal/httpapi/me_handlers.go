@@ -2,9 +2,11 @@ package httpapi
 
 import (
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net/http"
 
+	"github.com/tntrock/secure-exchange/internal/account"
 	"github.com/tntrock/secure-exchange/internal/audit"
 	"github.com/tntrock/secure-exchange/internal/auth"
 )
@@ -38,5 +40,40 @@ func (s *server) setNotifyPrefs(w http.ResponseWriter, r *http.Request) {
 	}
 	s.record(r, audit.Event{ActorID: u.ID.String(), Action: audit.ActNotifyPrefs, TargetType: "user", TargetID: u.ID.String(), Result: "ok",
 		Detail: map[string]any{"first_open": p.FirstOpen, "download": p.Download, "upload": p.Upload}})
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// changePassword lets a local account of any role replace its own password.
+func (s *server) changePassword(w http.ResponseWriter, r *http.Request) {
+	var in struct{ Current, Password string }
+	if !readJSON(w, r, &in) {
+		return
+	}
+	u := auth.UserFrom(r.Context())
+	if u.Role == "vendor" { // the same networks as for signing in
+		rl, err := s.Rules.Get(r.Context())
+		if err != nil {
+			writeJSON(w, http.StatusInternalServerError, errBody("internal"))
+			return
+		}
+		if !rl.IPAllowed(s.addr(r)) {
+			writeJSON(w, http.StatusForbidden, errBody("ip_denied"))
+			return
+		}
+	}
+	if !s.accountLimit.allow("password:" + u.ID.String()) { // a borrowed session must not guess the password
+		tooMany(w)
+		return
+	}
+	token, _, _ := s.session(r)
+	err := s.Accounts.ChangePassword(r.Context(), u, token, in.Current, in.Password)
+	if errors.Is(err, account.ErrBadPassword) {
+		s.record(r, audit.Event{ActorID: u.ID.String(), Action: audit.ActUserPassword, TargetType: "user", TargetID: u.ID.String(), Result: "fail"})
+	}
+	if err != nil {
+		accountErr(w, err)
+		return
+	}
+	s.record(r, audit.Event{ActorID: u.ID.String(), Action: audit.ActUserPassword, TargetType: "user", TargetID: u.ID.String(), Result: "ok"})
 	w.WriteHeader(http.StatusNoContent)
 }

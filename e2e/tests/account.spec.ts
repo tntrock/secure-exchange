@@ -45,3 +45,34 @@ test("a notification preference saves and persists after reload", async ({ staff
   await page.reload();
   await expect(box).toBeChecked({ checked: !before });
 });
+
+test("change the password: other sessions end, only the new one signs in", async ({ staff, newContext }) => {
+  const u = await staff("newpw");
+  const elsewhere = await (await newContext()).newPage();
+  const signIn = async (password: string) => {
+    await elsewhere.goto("/login");
+    await elsewhere.getByLabel("Email").fill(u.email);
+    await elsewhere.getByLabel("Password").fill(password);
+    await elsewhere.getByRole("button", { name: "Log in" }).click();
+  };
+  await signIn(u.password);
+  await expect(elsewhere).toHaveURL(/\/files$/);
+
+  const next = `New-${crypto.randomUUID()}`;
+  await u.page.goto("/settings");
+  await u.page.getByRole("link", { name: "Change password" }).click();
+  await u.page.getByLabel("Current password").fill(u.password);
+  await u.page.getByLabel("New password").fill(next);
+  await u.page.getByLabel("Confirm password").fill(next);
+  await u.page.getByRole("button", { name: "Change password" }).click();
+  await expect(u.page.getByRole("status")).toHaveText("Your password was changed.");
+  await u.page.goto("/files");
+  await expect(u.page).toHaveURL(/\/files$/); // this browser stays signed in
+
+  await elsewhere.goto("/files");
+  await expect(elsewhere).toHaveURL(/\/login$/);
+  await signIn(u.password);
+  await expect(elsewhere.getByRole("alert")).toHaveText("Invalid email or password");
+  await signIn(next);
+  await expect(elsewhere).toHaveURL(/\/files$/);
+});

@@ -22,6 +22,7 @@ export default function Shell({ role, version, children }: { role: string; versi
           <>
             <Link to="/vendor/shares">{t("nav.sharedWithMe")}</Link>
             <Link to="/vendor/upload">{t("nav.vendorUpload")}</Link>
+            <Link to="/settings/password">{t("password.title")}</Link>
           </>
         ) : (
           <>

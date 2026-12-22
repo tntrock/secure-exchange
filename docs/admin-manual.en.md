@@ -756,7 +756,7 @@ Common event types:
 | Shares | `share.create`, `share.update` (the changed settings and file IDs), `share.revoke`, `share.recipient.add`, `share.recipient.revoke`, `share.otp.request`, `share.otp.verify` |
 | Upload requests | `request.create`, `request.revoke`, `request.otp.request`, `request.otp.verify` |
 | Forms | `form.create`, `form.update`, `form.copy`, `form.close`, `form.delete`, `form.otp.request`, `form.otp.verify`, `form.open` (a public form opened), `form.submit` (with the failing field name on a validation error, never the answers), `form.admin_view` (an administrator opened someone else's form), `form.response.view` (`detail.admin` is `true` for an administrator's view), `form.response.delete`, `form.file.save`, `form.export`, `form.retention_delete` |
-| Users | `user.create`, `user.activate`, `user.disable`, `user.enable`, `user.role`, `user.totp_reset`, `user.reinvite` |
+| Users | `user.create`, `user.activate`, `user.disable`, `user.enable`, `user.role`, `user.totp_reset`, `user.reinvite`, `user.password` (own password changed; `fail` when the current one was wrong) |
 | Alerts | `alert.raise` (the system found something), `alert.ack` (an administrator dealt with it) |
 | API tokens | `token.create`, `token.delete`; any other action made with a token carries its ID in `detail.api_token` |
 | Vendors | `vendor.create`, `vendor.approve`, `vendor.reject`, `vendor.disable`, `vendor.enable`, `vendor.expiry`, `vendor.reinvite`, `vendor.activate` |

@@ -78,6 +78,14 @@ func NewNetwork(ip string, at time.Time, baseURL string) (string, string) {
 			fmt.Sprintf("Time: %s\nIP: %s\n\nIf this was you, there is nothing to do. If not, ask your administrator to disable your account at once:\n%s", when, ip, baseURL)
 }
 
+// PasswordChanged tells an account's owner that its password was changed.
+func PasswordChanged(baseURL string) (string, string) {
+	return subject("您的密碼已變更", "Your password was changed"),
+		fmt.Sprintf("您的帳號密碼剛才已變更，其他裝置已登出，API token 已刪除。\n\n如果不是您本人，請立即通知管理員停用您的帳號：\n%s", baseURL) +
+			sep +
+			fmt.Sprintf("The password of your account was just changed. Other devices were signed out and API tokens deleted.\n\nIf this was not you, ask your administrator to disable your account at once:\n%s", baseURL)
+}
+
 func NotifyDownload(recipient, fileName, shareURL string) (string, string) {
 	return subject("收件人已下載檔案", "A recipient downloaded a file"),
 		fmt.Sprintf("%s 已下載檔案「%s」：\n%s", recipient, fileName, shareURL) +

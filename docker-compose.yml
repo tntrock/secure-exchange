@@ -89,7 +89,7 @@ services:
     networks: [scan, updates] # not on backend: only the worker can reach clamd
 
   postgres:
-    image: postgres:17
+    image: postgres:18
     restart: unless-stopped
     environment:
       POSTGRES_USER: sx
